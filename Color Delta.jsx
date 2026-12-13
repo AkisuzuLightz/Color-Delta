@@ -1,6 +1,6 @@
 ﻿/**
  * ============================================================
- *  Color Delta 0.8.8  |  Illustrator 色差取样 / 偏移面板
+ *  Color Delta 0.9.0  |  Illustrator 色差取样 / 偏移面板
  * ------------------------------------------------------------
  *  做什么
  *    两个对象的色差 Δ = 目标 − 源，原样叠加到其它对象上。
@@ -25,8 +25,8 @@
  *    (未放进上面目录时用 文件 > 脚本 > 其他脚本… 选择本文件)
  *
  *  变更
- *    0.8.8  通道框自适应高度，模式框布局后主动对齐到通道框高度（alignModeToChannel），两框严格等高。
- *    0.8.7  模式/通道两框只锁宽度、高度自适应。
+ *    0.9.0  切模式换算的悬停详情里，「参考色」仅在换算涉及 CMYK 时才显示（RGB↔HSB 等确定性换算不再提示）。
+ *    0.8.8  通道框自适应高度，模式框布局后对齐到通道框高度。
  *    0.6.5  取样块改为带边框 panel；复制按钮垂直居中；通道数值等宽对齐（类似制表符）。
  *    0.6.0  取样区改为上下堆叠：每块 = 色块左边 + 数值区右边（分组更清晰），
  *           「取样」按钮置于色块下方，两块的「交换」按钮单独居中一行；
@@ -63,7 +63,7 @@
 
 (function () {
 
-    var VERSION = "0.8.8";
+    var VERSION = "0.9.0";
     var TITLE = "Color Delta v" + VERSION;
 
     /* =========================================================
@@ -1495,8 +1495,11 @@
                 deltaCache[m] = pendingDelta.slice(0);
                 keepCacheFor(from, m);
                 lastStatus = "✔ 已切换到 " + m + "（差值已换算）";
-                lastDetail = "Δ" + from + " → Δ" + m + " = " + numsToStr(pendingDelta, (m === "RGB") ? 0 : 1) +
-                             "\n参考色：RGB " + Math.round(ref.rgb[0]) + "," + Math.round(ref.rgb[1]) + "," + Math.round(ref.rgb[2]);
+                lastDetail = "Δ" + from + " → Δ" + m + " = " + numsToStr(pendingDelta, (m === "RGB") ? 0 : 1);
+                // 参考色只在与 CMYK 相关的换算里才有意义（RGB↔HSB 是确定性公式，无需参考色）；其它场景不提示
+                if (from === "CMYK" || m === "CMYK") {
+                    lastDetail += "\n参考色：RGB " + Math.round(ref.rgb[0]) + "," + Math.round(ref.rgb[1]) + "," + Math.round(ref.rgb[2]);
+                }
             } else {
                 // 换算失败也要切过去，并把原数值带过去，不能让面板卡在旧模式
                 pendingDelta = d1.slice(0);
