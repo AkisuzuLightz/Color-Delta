@@ -1,6 +1,6 @@
 ﻿/**
  * ============================================================
- *  Color Delta 0.8.5  |  Illustrator 色差取样 / 偏移面板
+ *  Color Delta 0.8.6  |  Illustrator 色差取样 / 偏移面板
  * ------------------------------------------------------------
  *  做什么
  *    两个对象的色差 Δ = 目标 − 源，原样叠加到其它对象上。
@@ -25,8 +25,8 @@
  *    (未放进上面目录时用 文件 > 脚本 > 其他脚本… 选择本文件)
  *
  *  变更
- *    0.8.5  「模式」与「通道」两个框改为左右并排（等宽各半、各四行），差值面板更矮。
- *    0.8.4  模式/通道改为带边框竖排框各四行；CMYK 后的 ⚠ 改 ⓘ。
+ *    0.8.6  「模式」「通道」两框用 fixBoxSize 钉成同一尺寸(min=preferred=maximum)，解决文本框导致宽度不齐、严格对齐。
+ *    0.8.5  模式与通道改为左右并排（等宽各半）。
  *    0.6.5  取样块改为带边框 panel；复制按钮垂直居中；通道数值等宽对齐（类似制表符）。
  *    0.6.0  取样区改为上下堆叠：每块 = 色块左边 + 数值区右边（分组更清晰），
  *           「取样」按钮置于色块下方，两块的「交换」按钮单独居中一行；
@@ -63,7 +63,7 @@
 
 (function () {
 
-    var VERSION = "0.8.5";
+    var VERSION = "0.8.6";
     var TITLE = "Color Delta v" + VERSION;
 
     /* =========================================================
@@ -1734,6 +1734,13 @@
         return { row: row, text: te };
     }
 
+    // 把 panel 钉成固定尺寸（min = preferred = maximum），用于并排两框严格对齐
+    function fixBoxSize(p, w, h) {
+        try { p.minimumSize = [w, h]; } catch (e1) { }
+        try { p.preferredSize = [w, h]; } catch (e2) { }
+        try { p.maximumSize = [w, h]; } catch (e3) { }
+    }
+
     // 取样区块（源 / 目标各一块）：用带边框的 panel 包裹整块，panel 标题即「源色彩」/「目标色彩」。
     //   ┌ 源色彩 ─────────────────────────────────
     //   │ [色块]   数值框(HEX/RGB/HSB/CMYK/Lab) [复制]
@@ -1902,9 +1909,9 @@
         p2.margins = 10;
         p2.spacing = 6;
 
-        // 「模式」与「通道」两个框并排（左右），各占四行
+        // 「模式」与「通道」两个框并排（左右），各占四行；两框钉死成同一尺寸 → 严格对齐
         var BOX_W = (CONTENT_W - 8) / 2;   // 两个框等宽并排（间距 8）
-        var BOX_H = 128;                   // 约四行高度 + 标题/内边距（留些余量防裁切）
+        var BOX_H = 130;                   // 固定高度（4 行 + 标题/内边距，留余量防裁切）
         var rowTwin = p2.add("group");
         rowTwin.alignment = ["fill", "top"];
         rowTwin.orientation = "row";
@@ -1917,18 +1924,22 @@
         pMode.alignChildren = ["left", "top"];
         pMode.margins = 6;
         pMode.spacing = 2;
-        try { pMode.preferredSize = [BOX_W, BOX_H]; pMode.minimumSize = [BOX_W, 0]; } catch (eMW) { }
+        fixBoxSize(pMode, BOX_W, BOX_H);
         rbRGB = pMode.add("radiobutton", undefined, "RGB");
+        rbRGB.preferredSize = [BOX_W - 14, 20];
         rbHSB = pMode.add("radiobutton", undefined, "HSB");
+        rbHSB.preferredSize = [BOX_W - 14, 20];
         var cmykRow = pMode.add("group");
         cmykRow.orientation = "row";
         cmykRow.alignChildren = ["left", "center"];
         cmykRow.spacing = 4;
+        cmykRow.preferredSize = [BOX_W - 14, 20];
         rbCMYK = cmykRow.add("radiobutton", undefined, "CMYK");
         rbCMYK.helpTip = "CMYK 是印刷色域，比屏幕 RGB / Lab 窄；把差值换算到 CMYK 或写入 CMYK 对象时，超色域颜色会被压缩。";
         var cmykInfo = cmykRow.add("statictext", undefined, "ⓘ");
         cmykInfo.helpTip = "转换风险：CMYK 色域比 RGB / Lab 窄，LAB/HSB/RGB → CMYK 换算时，超出 CMYK 色域的颜色会被压缩，结果可能与原意有偏差。";
         var cellLAB = pMode.add("radiobutton", undefined, "Lab");
+        cellLAB.preferredSize = [BOX_W - 14, 20];
         rbLAB = cellLAB;
         // 建通道前先把模式定下来（来自快照 / 启动探测），避免建完再改
         syncRadios(pendingMode || "RGB");
@@ -1939,7 +1950,7 @@
         chBox.alignChildren = ["left", "top"];
         chBox.margins = 6;
         chBox.spacing = 2;
-        try { chBox.preferredSize = [BOX_W, BOX_H]; chBox.minimumSize = [BOX_W, 0]; } catch (eMW2) { }
+        fixBoxSize(chBox, BOX_W, BOX_H);
         buildChannelUI();
         pendingMode = "";
 
