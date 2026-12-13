@@ -1,6 +1,6 @@
 ﻿/**
  * ============================================================
- *  Color Delta 0.8.3  |  Illustrator 色差取样 / 偏移面板
+ *  Color Delta 0.8.4  |  Illustrator 色差取样 / 偏移面板
  * ------------------------------------------------------------
  *  做什么
  *    两个对象的色差 Δ = 目标 − 源，原样叠加到其它对象上。
@@ -25,9 +25,8 @@
  *    (未放进上面目录时用 文件 > 脚本 > 其他脚本… 选择本文件)
  *
  *  变更
- *    0.8.3  状态栏「状态」文字改为 ⓘ 图标；四个模式单选等分拉开；CMYK 后加 ⚠（悬停说明色域转换风险）；
- *           ΔE 数值改为不可编辑文本框（与色彩说明同款）。
- *    0.8.2  ΔE 值显示修复；复制/重置移到最右；中号按钮宽 135。
+ *    0.8.4  「模式」「通道」改为上下两个带边框的竖排框，各占四行（通道框固定四行高度不跳）；CMYK 后的 ⚠ 改为 ⓘ。
+ *    0.8.3  状态栏「状态」改为 ⓘ；四模式等分；CMYK 后加 ⚠；ΔE 数值改不可编辑文本框。
  *    0.6.5  取样块改为带边框 panel；复制按钮垂直居中；通道数值等宽对齐（类似制表符）。
  *    0.6.0  取样区改为上下堆叠：每块 = 色块左边 + 数值区右边（分组更清晰），
  *           「取样」按钮置于色块下方，两块的「交换」按钮单独居中一行；
@@ -64,7 +63,7 @@
 
 (function () {
 
-    var VERSION = "0.8.3";
+    var VERSION = "0.8.4";
     var TITLE = "Color Delta v" + VERSION;
 
     /* =========================================================
@@ -1786,10 +1785,9 @@
     }
 
 
-    // 通道区内容：RGB/HSB/Lab 第一行三个；CMYK 两行（2+2）；Lab 第二行放 ΔE（无方向、仅复制用）。
-    // 不用「两套建好再隐藏」——ScriptUI 里隐藏的容器仍可能占位，会多出一行空白。
-    // 只在容器为空时调用（每次 buildContent 都会新建 chBox）。
-    // 注意：ScriptUI 的 group.removeAll() 在 AI 里不可靠，靠它清空会越切模式行数越多。
+    // 通道框内容（竖排，固定四行）：每行一个「勾选框 + 数值」。
+    //   CMYK：C/M/Y/K 四行；RGB / HSB：R/G/B（或 H/S/B）+ 一个空行；Lab：L/a/b + ΔE。
+    // 只在容器为空时调用（每次 buildContent 都会新建 chBox）。Group.removeAll 不可靠，靠整面板重建。
     function buildChannelUI() {
         if (!chBox) { return; }
         var m = mode();
@@ -1803,69 +1801,52 @@
         var mask = chkVal[m] || [true, true, true, true];
         var labels = fieldLabels();
         var n = isCMYK ? 4 : 3;
-        var rows = [];
-        try {
-            if (isCMYK || isLAB) {
-                var r1 = chBox.add("group"); r1.orientation = "row"; r1.spacing = 8;
-                var r2 = chBox.add("group"); r2.orientation = "row"; r2.spacing = 8;
-                rows.push(r1);
-                rows.push(r2);
+        var ROWS = 4;   // 固定四行，切模式高度不跳
+
+        for (var i = 0; i < ROWS; i++) {
+            var row = chBox.add("group");
+            row.orientation = "row";
+            row.alignChildren = ["left", "center"];
+            row.spacing = 6;
+
+            if (i < n) {
+                var cb = row.add("checkbox", undefined, labels[i]);
+                cb.value = mask[i];
+                cb.preferredSize = [54, 20];
+                cb.helpTip = "取消勾选则不偏移这个通道";
+
+                var tf = row.add("edittext", undefined, "0");
+                tf.preferredSize = [64, 20];
+                tf.justify = "center";
+                tf.enabled = cb.value;
+                tf.onChange = fieldEdited;   // 手输：缓存失效 + 记住数值
+
+                cb.onClick = (function (idx, c2, t2, ma) {
+                    return function () {
+                        ma[idx] = c2.value;
+                        try { t2.enabled = c2.value; } catch (e) { }
+                        savePrefs();
+                    };
+                })(i, cb, tf, mask);
+
+                curChk.push(cb);
+                curFlds.push(tf);
+            } else if (isLAB && i === 3) {
+                // Lab 第四行：ΔE（标量，无方向）。勾选仅控制是否计入「复制」，不参与偏移。
+                cbDE = row.add("checkbox", undefined, "ΔE");
+                cbDE.value = (prefs.de !== false);
+                cbDE.preferredSize = [54, 20];
+                cbDE.helpTip = "ΔE 是色差总量（无方向），不参与偏移；勾选仅决定是否把它计入「复制」结果";
+                var tde = makeInfoText(row, 64, 20);   // 不可编辑文本框（同「色彩说明」）
+                tde.text = "0.00";
+                teDE = tde;
+                cbDE.onClick = guard(function () { prefs.de = cbDE.value; savePrefs(); });
+                updateDeltaE();
             } else {
-                var r0 = chBox.add("group"); r0.orientation = "row"; r0.spacing = 8;
-                rows.push(r0);
+                // 空行占位，保证固定四行高度
+                var sp = row.add("statictext", undefined, "");
+                sp.preferredSize = [1, 20];
             }
-            // 第一行放「通道：」，第二行用等宽空标签占位，保证列对齐
-            var lb = rows[0].add("statictext", undefined, "通道：");
-            lb.preferredSize = [LABEL_W, 20];
-            if (rows.length > 1) {
-                var sp = rows[1].add("statictext", undefined, "");
-                sp.preferredSize = [LABEL_W, 20];
-            }
-        } catch (e1) { return; }
-
-        for (var i = 0; i < n; i++) {
-            var host = isCMYK ? rows[(i < 2) ? 0 : 1] : rows[0];
-            var cell = host.add("group");
-            cell.spacing = 4;
-
-            var cb = cell.add("checkbox", undefined, labels[i]);
-            cb.value = mask[i];
-            cb.preferredSize = [36, 20];
-            cb.helpTip = "取消勾选则不偏移这个通道";
-
-            var tf = cell.add("edittext", undefined, "0");
-            tf.preferredSize = [48, 20];
-            tf.justify = "center";
-            tf.enabled = cb.value;
-            tf.onChange = fieldEdited;   // 手输：缓存失效 + 记住数值
-
-            cb.onClick = (function (idx, c2, t2, ma) {
-                return function () {
-                    ma[idx] = c2.value;
-                    try { t2.enabled = c2.value; } catch (e) { }
-                    savePrefs();
-                };
-            })(i, cb, tf, mask);
-
-            curChk.push(cb);
-            curFlds.push(tf);
-        }
-
-        // Lab 第二行：ΔE（标量，无方向）。勾选仅控制是否计入「复制」，不参与偏移。
-        if (isLAB && rows.length > 1) {
-            var deCell = rows[1].add("group");
-            deCell.orientation = "row";
-            deCell.spacing = 4;
-            cbDE = deCell.add("checkbox", undefined, "ΔE");
-            cbDE.value = (prefs.de !== false);
-            cbDE.preferredSize = [50, 20];
-            cbDE.helpTip = "ΔE 是色差总量（无方向），不参与偏移；勾选仅决定是否把它计入「复制」结果";
-            // 不可编辑文本框（与「色彩说明」同款：multiline readonly、无边框），只显示数值
-            var tde = makeInfoText(deCell, 48, 20);
-            tde.text = "0.00";
-            teDE = tde;
-            cbDE.onClick = guard(function () { prefs.de = cbDE.value; savePrefs(); });
-            updateDeltaE();
         }
     }
 
@@ -1921,40 +1902,33 @@
         p2.margins = 10;
         p2.spacing = 6;
 
-        var rowMode = p2.add("group");
-        rowMode.alignment = ["fill", "top"];
-        rowMode.spacing = 0;
-        var lblMode = rowMode.add("statictext", undefined, "模式：");
-        lblMode.preferredSize = [LABEL_W, 20];
-        // 四个模式在剩余宽度里等分（每格 MODE_CELL_W），单选居中——视觉上间距拉开且平分
-        var MODE_CELL_W = (CONTENT_W - LABEL_W) / 4;
-        function modeCell() {
-            var c = rowMode.add("group");
-            c.orientation = "row";
-            c.alignChildren = ["center", "center"];
-            c.preferredSize = [MODE_CELL_W, 20];
-            c.minimumSize = [MODE_CELL_W, 20];
-            return c;
-        }
-        // 顺序：RGB → HSB → CMYK → LAB
-        var cellRGB = modeCell(); rbRGB = cellRGB.add("radiobutton", undefined, "RGB");
-        var cellHSB = modeCell(); rbHSB = cellHSB.add("radiobutton", undefined, "HSB");
-        var cellCMYK = modeCell(); rbCMYK = cellCMYK.add("radiobutton", undefined, "CMYK");
-        if (rbCMYK) { rbCMYK.helpTip = "CMYK 是印刷色域，比屏幕 RGB / Lab 窄；把差值换算到 CMYK 或写入 CMYK 对象时，超色域颜色会被压缩。"; }
-        var warnC = cellCMYK.add("statictext", undefined, "⚠");
-        warnC.helpTip = "转换风险：CMYK 色域比 RGB / Lab 窄，LAB/HSB/RGB → CMYK 换算时，超出 CMYK 色域的颜色会被压缩，结果可能与原意有偏差。";
-        warnC.preferredSize = [14, 20];
-        var cellLAB = modeCell(); rbLAB = cellLAB.add("radiobutton", undefined, "Lab");
+        // 模式框：带边框，四个模式竖排（占四行）
+        var pMode = p2.add("panel", undefined, "模式");
+        pMode.orientation = "column";
+        pMode.alignChildren = ["left", "top"];
+        pMode.margins = 6;
+        pMode.spacing = 2;
+        rbRGB = pMode.add("radiobutton", undefined, "RGB");
+        rbHSB = pMode.add("radiobutton", undefined, "HSB");
+        var cmykRow = pMode.add("group");
+        cmykRow.orientation = "row";
+        cmykRow.alignChildren = ["left", "center"];
+        cmykRow.spacing = 4;
+        rbCMYK = cmykRow.add("radiobutton", undefined, "CMYK");
+        rbCMYK.helpTip = "CMYK 是印刷色域，比屏幕 RGB / Lab 窄；把差值换算到 CMYK 或写入 CMYK 对象时，超色域颜色会被压缩。";
+        var cmykInfo = cmykRow.add("statictext", undefined, "ⓘ");
+        cmykInfo.helpTip = "转换风险：CMYK 色域比 RGB / Lab 窄，LAB/HSB/RGB → CMYK 换算时，超出 CMYK 色域的颜色会被压缩，结果可能与原意有偏差。";
+        var cellLAB = pMode.add("radiobutton", undefined, "Lab");
+        rbLAB = cellLAB;
         // 建通道前先把模式定下来（来自快照 / 启动探测），避免建完再改
         syncRadios(pendingMode || "RGB");
 
-        // 通道区：容器每次新建，内容按当前模式一次建好
-        chBox = p2.add("group");
+        // 通道框：带边框，通道竖排（固定四行：CMYK 四通道 / RGB·HSB 三通道+空行 / Lab 三通道+ΔE）
+        chBox = p2.add("panel", undefined, "通道");
         chBox.orientation = "column";
         chBox.alignChildren = ["left", "top"];
-        chBox.spacing = 4;
-        // 固定成两行高度：RGB/HSB（一行）时留白，切模式窗口不跳
-        try { chBox.preferredSize = [CONTENT_W, 48]; chBox.minimumSize = [0, 48]; } catch (eCH) { }
+        chBox.margins = 6;
+        chBox.spacing = 2;
         buildChannelUI();
         pendingMode = "";
 
