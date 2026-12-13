@@ -1,6 +1,6 @@
 ﻿/**
  * ============================================================
- *  Color Delta 0.8.1  |  Illustrator 色差取样 / 偏移面板
+ *  Color Delta 0.8.2  |  Illustrator 色差取样 / 偏移面板
  * ------------------------------------------------------------
  *  做什么
  *    两个对象的色差 Δ = 目标 − 源，原样叠加到其它对象上。
@@ -25,9 +25,9 @@
  *    (未放进上面目录时用 文件 > 脚本 > 其他脚本… 选择本文件)
  *
  *  变更
- *    0.8.1  Lab 通道第二行加 ΔE（标量、无方向；勾选仅决定是否计入「复制」，不参与偏移）；
- *           复制/重置按钮统一为「取样」尺寸(45)，计算/应用按钮统一为「交换」尺寸(104)。
- *    0.8.0  新增 Lab 色差模式（通道 L/a/b）；状态条去掉「状态」后的冒号；色块预览缩到 30×30。
+ *    0.8.2  ΔE 值改用 statictext 显示（修复值不显示）；复制按钮与重置按钮移到各行最右边；
+ *           中号按钮宽改为 135（交换/计算/应用），小号仍 45（取样/复制/重置）。
+ *    0.8.1  Lab 通道第二行加 ΔE（标量、无方向；勾选仅决定是否计入「复制」）。
  *    0.6.5  取样块改为带边框 panel；复制按钮垂直居中；通道数值等宽对齐（类似制表符）。
  *    0.6.0  取样区改为上下堆叠：每块 = 色块左边 + 数值区右边（分组更清晰），
  *           「取样」按钮置于色块下方，两块的「交换」按钮单独居中一行；
@@ -64,7 +64,7 @@
 
 (function () {
 
-    var VERSION = "0.8.1";
+    var VERSION = "0.8.2";
     var TITLE = "Color Delta v" + VERSION;
 
     /* =========================================================
@@ -1242,13 +1242,13 @@
     // 差值不自动计算：只在启动时恢复上次存下的数值（没有就留 0）
     var cbFill, cbStroke, ddSpot, teStatus, teStatusRow, cbPath, cbText, cbGroup, cbExpand;
     var btnApply;
-    // 按钮宽度以 BTN_W 为 1 单位：取样×3 = 1+1+1，计算行 = 2+1，应用行 = 2+1。
-    // 2 单位那颗取 2W + gap，把一处间距一起吃掉：两行总宽都等于 3W + 2gap = CONTENT_W。
+    // 按钮按角色分两档：小号 SW_W=45（取样/复制/重置），中号 BTN_W=135（交换/计算/应用，0.8.2）。
     var CONTENT_W = 332;                 // 面板内容宽（chBox / 状态条同宽）
     var BTN_GAP = 10;                    // 按钮间距
-    var BTN_W = (CONTENT_W - 2 * BTN_GAP) / 3;   // = 104
+    var BTN_W = 135;                     // 中号按钮宽（交换 / 计算 / 应用）
     var BTN_H = 26;
-    var BTN_W2 = BTN_W * 2 + BTN_GAP;    // = 218
+    var BTN_W2 = BTN_W * 2 + BTN_GAP;    // 旧常量（不再用于按钮）
+    var FILL_W = CONTENT_W - BTN_W - 45 - 2 * BTN_GAP;   // 「计算/应用」行里把右侧按钮推到最右边用的填充宽（135+45+2*10=332 → 132）
     var LABEL_W = 44;             // 左侧标签列宽（模式 / 通道 / 外观 / 对象 / 高级 / 专色）
 
     // 取样区尺寸（0.7.0）：色块左、数值框右；块间居中放「交换」。
@@ -1852,16 +1852,15 @@
         // Lab 第二行：ΔE（标量，无方向）。勾选仅控制是否计入「复制」，不参与偏移。
         if (isLAB && rows.length > 1) {
             var deCell = rows[1].add("group");
+            deCell.orientation = "row";
             deCell.spacing = 4;
             cbDE = deCell.add("checkbox", undefined, "ΔE");
             cbDE.value = (prefs.de !== false);
-            cbDE.preferredSize = [36, 20];
+            cbDE.preferredSize = [50, 20];
             cbDE.helpTip = "ΔE 是色差总量（无方向），不参与偏移；勾选仅决定是否把它计入「复制」结果";
-            var tde = null;
-            try { tde = deCell.add("edittext", undefined, "0.00", { readonly: true }); }
-            catch (eDE) { tde = deCell.add("edittext", undefined, "0.00"); }
+            var tde = deCell.add("statictext", undefined, "0.00");
             tde.preferredSize = [48, 20];
-            tde.justify = "center";
+            try { tde.justify = "center"; } catch (eJD) { }
             teDE = tde;
             cbDE.onClick = guard(function () { prefs.de = cbDE.value; savePrefs(); });
             updateDeltaE();
@@ -1952,10 +1951,13 @@
 
         /* ---- 差值面板：模式单选 → 通道行 → 计算 / 复制 ---- */
         var rowRc = p2.add("group");
+        rowRc.alignment = ["fill", "top"];
         rowRc.spacing = BTN_GAP;
         var btnRecalc = rowRc.add("button", undefined, "计算");
         btnRecalc.preferredSize = [BTN_W, BTN_H];   // 与「交换」同宽
         btnRecalc.helpTip = "按当前源色彩 / 目标色彩计算差值，填进下面的输入框";
+        var rcFill = rowRc.add("statictext", undefined, "");
+        rcFill.preferredSize = [FILL_W, 1];          // 把「复制」推到最右
         var btnCopy = rowRc.add("button", undefined, "复制");
         btnCopy.preferredSize = [SW_W, BTN_H];       // 与「取样」同宽
         btnCopy.helpTip = "把当前模式下已勾选通道的差值复制到剪贴板";
@@ -2009,10 +2011,13 @@
         ddSpot.helpTip = "第三项会改专色色板，文档里所有用到它的对象一起变";
 
         var rowAct = p3.add("group");
+        rowAct.alignment = ["fill", "top"];
         rowAct.spacing = BTN_GAP;
         btnApply = rowAct.add("button", undefined, "应用");
         btnApply.preferredSize = [BTN_W, BTN_H];   // 与「交换」同宽
         btnApply.helpTip = "把差值应用到当前选中的对象";
+        var actFill = rowAct.add("statictext", undefined, "");
+        actFill.preferredSize = [FILL_W, 1];        // 把「重置」推到最右
         var btnReset = rowAct.add("button", undefined, "重置");
         btnReset.preferredSize = [SW_W, BTN_H];     // 与「取样」同宽
         btnReset.helpTip = "清空取样、差值与全部设置，回到默认值（需二次确认）";
@@ -2134,6 +2139,7 @@
 
         teA.text = colorText(state.A, "源色彩");
         teB.text = colorText(state.B, "目标色彩");
+        updateDeltaE();
         try { win.layout.layout(true); } catch (e7) { }
         try { win.update(); } catch (e8) { }
         // 重建后第一次布局时色块尺寸可能还是 0，布局完成后再画一次
