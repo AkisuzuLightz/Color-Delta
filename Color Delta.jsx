@@ -1,6 +1,6 @@
 ﻿/**
  * ============================================================
- *  Color Delta 0.6.3  |  Illustrator 色差取样 / 偏移面板
+ *  Color Delta 0.6.4  |  Illustrator 色差取样 / 偏移面板
  * ------------------------------------------------------------
  *  做什么
  *    两个对象的色差 Δ = 目标 − 源，原样叠加到其它对象上。
@@ -25,9 +25,9 @@
  *    (未放进上面目录时用 文件 > 脚本 > 其他脚本… 选择本文件)
  *
  *  变更
- *    0.6.3  取样块的来源说明（源色彩：路径·填充）移出文本框、改固定标题；
- *           文本框第一行改为 HEX；文本框略微缩短、右侧新增「复制」按钮（复制 HEX）。
- *    0.6.2  状态条前加「状态：」标签；取样信息框新增 HEX（RGB 行）与 Lab（末行）。
+ *    0.6.4  取样块标题只留「源色彩 / 目标色彩」（去掉路径·填充等后缀）；整块（标题+色板+取样+
+ *           文本框+复制）包成子组；「复制」按钮改为复制文本框全部内容。
+ *    0.6.3  取样块的来源说明移出文本框、改固定标题；文本框第一行改为 HEX；右侧新增「复制」按钮。
  *    0.6.0  取样区改为上下堆叠：每块 = 色块左边 + 数值区右边（分组更清晰），
  *           「取样」按钮置于色块下方，两块的「交换」按钮单独居中一行；
  *           面板内所有显示名统一为「Color Delta」（带空格，与文件名一致）。
@@ -63,7 +63,7 @@
 
 (function () {
 
-    var VERSION = "0.6.3";
+    var VERSION = "0.6.4";
     var TITLE = "Color Delta v" + VERSION;
 
     /* =========================================================
@@ -1245,18 +1245,9 @@
         return t.substring(0, n) + "…";
     }
 
-    // 取样块的固定标题行（不在文本框内）：如「源色彩：矩形 · 填充」
+    // 取样块的标题：只保留「源色彩」/「目标色彩」，不带对象类型、填充/描边、专色等后缀
     function colorLabel(info, label) {
-        if (!info) { return label + "：未取样"; }
-        if (!info.ok) { return label + "：" + info.kind + "（不支持偏移）"; }
-        var s = label + "：" + (info.itemDesc ? clipText(info.itemDesc, 12) + " · " : "") +
-                (info.slot === "stroke" ? "描边" : "填充");
-        if (info.isSpot) {
-            s += "（专色";
-            if (info.tint < 100) { s += " " + fm(info.tint, 0) + "%"; }
-            s += "）";
-        }
-        return s;
+        return label;
     }
 
     // 取样块文本框内容：第一行 HEX，其后 RGB / HSB / CMYK / Lab
@@ -1652,17 +1643,28 @@
     }
 
     // 取样区的一块（源 / 目标各一块）：
-    //   左：色块 + 其下「取样」按钮（按钮与色块同宽，位于左下角）
-    //   右：固定标题行（来源说明，不在文本框内）+ 其下 [数值框(HEX/RGB/HSB/CMYK/Lab) + 复制按钮]
+    // 取样区块（源 / 目标各一块）：把标题 + 色板 + 取样按钮 + 文本框 + 复制按钮
+    // 全部包进一个子 group。标题只显示「源色彩」/「目标色彩」，不加边框。
+    //   标题（「源色彩」）
+    //   ┌ 左列：色块 + 「取样」按钮（按钮与色块同宽、在下方）
+    //   └ 右列：数值框(HEX/RGB/HSB/CMYK/Lab) + [复制]
     // 两块上下堆叠，块与块之间居中放一颗「交换」。
     function makeSampleBlock(parent, btnLabel, btnTip, labelText, onSample, onCopy) {
-        var block = parent.add("group");
-        block.orientation = "row";
-        block.alignChildren = ["left", "top"];
-        block.spacing = 8;
+        var wrap = parent.add("group");       // 整个「源色彩 / 目标色彩」子集
+        wrap.orientation = "column";
+        wrap.alignChildren = ["left", "top"];
+        wrap.spacing = 3;
+
+        // 标题只留「源色彩」/「目标色彩」，不带路径·填充等后缀
+        var lb = wrap.add("statictext", undefined, labelText);
+
+        var body = wrap.add("group");
+        body.orientation = "row";
+        body.alignChildren = ["left", "top"];
+        body.spacing = 8;
 
         // 左侧竖列：色块在上，「取样」按钮在下（与色块左对齐、同宽）
-        var col = block.add("group");
+        var col = body.add("group");
         col.orientation = "column";
         col.alignChildren = ["left", "top"];
         col.spacing = 4;
@@ -1673,16 +1675,8 @@
         btn.helpTip = btnTip;
         btn.onClick = guard(onSample);
 
-        // 右侧竖列：固定标题（来源说明）+ [数值框 + 复制按钮]
-        var infoCol = block.add("group");
-        infoCol.orientation = "column";
-        infoCol.alignChildren = ["left", "top"];
-        infoCol.spacing = 3;
-
-        var lb = infoCol.add("statictext", undefined, labelText);
-        lb.preferredSize = [INFO_W, 18];
-
-        var row = infoCol.add("group");
+        // 右侧：数值框 + 复制按钮（同一行，顶端对齐）
+        var row = body.add("group");
         row.orientation = "row";
         row.alignChildren = ["left", "top"];
         row.spacing = 4;
@@ -1691,10 +1685,10 @@
         var te = makeInfoText(row, INFO_TXT_W, 5 * 15 + 4);
         var cbtn = row.add("button", undefined, "复制");
         cbtn.preferredSize = [COPY_W, BTN_H];
-        cbtn.helpTip = "复制该取样颜色的 HEX 值";
+        cbtn.helpTip = "复制该取样框的全部内容";
         cbtn.onClick = guard(onCopy);
 
-        return { swatch: sw, text: te, label: lb, button: btn, copyBtn: cbtn };
+        return { wrap: wrap, swatch: sw, text: te, label: lb, button: btn, copyBtn: cbtn };
     }
 
 
@@ -1772,12 +1766,12 @@
         p1.margins = 10;
         p1.spacing = 6;
 
-        // 源：色块左边 + 数值右边，取色按钮在色块下方；右侧带固定标题 + 复制按钮
+        // 源：标题「源色彩」+ 色块 + 取样按钮 + 数值框 + 复制按钮，整块包在一起
         var blockA = makeSampleBlock(p1, "取样",
             "把当前选中对象的颜色记为源色彩（基准色）",
-            "源色彩：未取样",
+            "源色彩",
             function () { doSample("A"); },
-            function () { doCopyHex("A"); });
+            function () { doCopySample("A"); });
         swA = blockA.swatch; teA = blockA.text; lbA = blockA.label;
 
         // 交换：单独一行、水平居中（两颗取样按钮已移到各自色块下方）
@@ -1791,9 +1785,9 @@
         // 目标：结构同源
         var blockB = makeSampleBlock(p1, "取样",
             "把当前选中对象的颜色记为目标色彩",
-            "目标色彩：未取样",
+            "目标色彩",
             function () { doSample("B"); },
-            function () { doCopyHex("B"); });
+            function () { doCopySample("B"); });
         swB = blockB.swatch; teB = blockB.text; lbB = blockB.label;
 
         var p2 = win.add("panel", undefined, "差值");
@@ -2149,18 +2143,24 @@
         }
     }
 
-    // 复制某侧（"A" / "B"）取样颜色的 HEX 到剪贴板
-    function doCopyHex(which) {
+    // 复制某侧（"A" / "B"）取样文本框的全部内容到剪贴板
+    function doCopySample(which) {
         var info = (which === "A") ? state.A : state.B;
-        var hex = hexOf(info);
-        if (!hex) {
-            setError("E03", "还没取到可用的颜色，无法复制 HEX。");
+        if (!info || !info.ok) {
+            setError("E03", "还没取到可用的颜色，无法复制。");
             return;
         }
-        if (setClipboard(hex)) {
-            setStatus("✔ 已复制 HEX", hex);
+        var te = (which === "A") ? teA : teB;
+        var txt = "";
+        try { txt = te.text; } catch (e) { txt = ""; }
+        if (!txt) {
+            setError("E03", "取样框内容为空，无法复制。");
+            return;
+        }
+        if (setClipboard(txt)) {
+            setStatus("✔ 已复制取样内容", txt);
         } else {
-            setError("E12", "系统剪贴板不可用。\n复制内容：" + hex);
+            setError("E12", "系统剪贴板不可用。\n复制内容：" + txt);
         }
     }
 

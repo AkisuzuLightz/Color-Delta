@@ -1,6 +1,6 @@
 # ColorDelta · 技术规格与交接文档（SPEC）
 
-> 最后更新：2026-12-13　对应版本：**v0.6.3**　稳定留档：**v0.1.0**  
+> 最后更新：2026-12-13　对应版本：**v0.6.4**　稳定留档：**v0.1.0**  
 > 一句话：Illustrator 里取两个对象的色差 Δ，再把这个 Δ 原样叠加到其它对象上（填充 / 描边）。
 
 
@@ -13,10 +13,10 @@
 
 | 文件 | 版本 | 说明 |
 | --- | --- | --- |
-| `Color Delta.jsx` | **0.6.3** | 当前版本，装到 AI 的就是它 |
-| `README.md` | 0.6.3 | 用户文档：概念、三步上手、区域说明、场景、限制、安装、错误码、FAQ |
-| `CHANGELOG.md` | 0.6.3 | 版本历史：`dev-1.x` 开发版在前，其后 `0.1.0 → 0.6.3` 升序 |
-| `SPEC.md` | 0.6.3 | 本文档（技术规格 / 交接） |
+| `Color Delta.jsx` | **0.6.4** | 当前版本，装到 AI 的就是它 |
+| `README.md` | 0.6.4 | 用户文档：概念、三步上手、区域说明、场景、限制、安装、错误码、FAQ |
+| `CHANGELOG.md` | 0.6.4 | 版本历史：`dev-1.x` 开发版在前，其后 `0.1.0 → 0.6.4` 升序 |
+| `SPEC.md` | 0.6.4 | 本文档（技术规格 / 交接） |
 
 **历史版本（`versions/<版本号>/`）**
 
@@ -97,7 +97,7 @@
 | 5 | 通信      | `sendMain(code,onDone)` `parseResult(raw)`                                                                                                                                                                                                 |
 | 6 | 面板状态    | `state{A,B,delta}` `recomputeDelta` `infoFrom` `busy/busyAt/busyLabel`                                                                                                                                                                     |
 | 7 | UI      | `buildUI` `buildContent` `refreshUI` `setStatus` `snapshotUI` `restoreUI` `rebuildPanel` `deferRebuild` `paintSwatch` `makeSwatch` `makeSampleBlock` `makeInfoText` `makeStatusRow` `fieldLabels` `fieldDecimals` `colorText` `guard` `beginTask` |
-| 8 | 动作      | `doSample` `doApply` `doSwap` `doCopy` `setClipboard` `readDeltaFromUI` `maskStr`                                                                                                                                                          |
+| 8 | 动作      | `doSample` `doApply` `doSwap` `doCopy` `doCopySample` `setClipboard` `readDeltaFromUI` `maskStr`                                                                                                                                                          |
 | 9 | 启动      | `buildUI()`，异常时 `alert` 版本与行号                                                                                                                                                                                                              |
 
 **分节原则**：节 0~~4 是“主引擎侧”（可以脱离 UI 单测），节 5~~9 是“面板侧”。改算法只动 0~~4，改交互只动 7~~8。
@@ -252,12 +252,12 @@ TextFrame / TextPath:
 ### 7.1 结构与默认值
 
 ```
-[取样]                  色块（左） | 固定标题「源色彩：路径·填充」（右，不在框内）
-                                     └ 数值框（HEX / RGB / HSB / CMYK / Lab 五行） + [复制]
-                        「取样」按钮在色块下方（与色块同宽、左对齐）
+[取样]   源色彩                                  ← 子组标题（只留名称，无色块/后缀）
+         色块（左） | 数值框（HEX / RGB / HSB / CMYK / Lab 五行） + [复制]
+         「取样」按钮在色块下方（与色块同宽、左对齐）
                               ⇄ 交换        ← 单独一行居中
-                        色块（左） | 固定标题「目标色彩：…」+ 数值框 + [复制]
-                        「取样」按钮在色块下方
+         目标色彩                                ← 子组标题
+         色块（左） | 数值框 + [复制]；「取样」按钮在色块下方
 
 [差值]                  模式：○HSB ○RGB ○CMYK                  ← 顺序固定 HSB→RGB→CMYK
                          通道：[√]H[ 0 ] [√]S[ 0 ] [√]B[ 0 ]      ← RGB/HSB：3 个一行
@@ -274,7 +274,7 @@ TextFrame / TextPath:
 （状态条：一行「状态：」标签 + 只读文本，位于窗口最底部；详情在悬停提示里）
 ```
 
-**取样区布局（0.6.0 / 0.6.3）**：源 / 目标**上下堆叠**，每块为「左色块 + 右信息区」的行；「取样」按钮置于各自色块**正下方**（与色块同宽 `SW_W=48`、左对齐）；「⇄ 交换」单独居中一行。色块 `48×48`。右侧信息区（总宽 `INFO_W = CONTENT_W − SW_W − 8 = 276`）为**竖列**：上为固定标题 `lb`（`源色彩：路径·填充`，`colorLabel()` 生成、**不在文本框内**），下为一行 `[数值框 + 复制按钮]`。数值框宽 `INFO_TXT_W = INFO_W − COPY_W − 4 = 224`、高 `5*15+4`；复制按钮宽 `COPY_W=48`，点它复制该侧颜色的 HEX（`doCopyHex("A"/"B")`）。两块共用 `makeSampleBlock()`（入参含 `labelText` 与 `onCopy`），引用 `swA/teA/lbA`（B 同）在 `buildContent()` 内绑定。
+**取样区布局（0.6.0 / 0.6.4）**：源 / 目标**上下堆叠**，每块是一个子 `group`（**不加边框**，`makeSampleBlock()` 生成），内部竖列排布：**顶部子组标题**（只显示「源色彩」/「目标色彩」，`colorLabel()` 直接返回名称，不带对象类型·填充/描边·专色后缀）→ 其下一行 `[左列: 色块 + 「取样」按钮(与色块同宽、下方) | 右列: 数值框 + 复制按钮]`。色块 `48×48`；数值框宽 `INFO_TXT_W = INFO_W − COPY_W − 4 = 224`、高 `5*15+4`；复制按钮宽 `COPY_W=48`。两块之间居中一行「⇄ 交换」。引用 `swA/teA/lbA`（B 同）在 `buildContent()` 内绑定。
 
 默认：模式 = 文档模式（RGB 文档用 RGB，CMYK 文档用 CMYK）；通道全勾；外观（填充+描边）全勾；对象全勾；展开关闭；专色跳过。
 
@@ -397,7 +397,7 @@ TextFrame / TextPath:
 2 单位那颗把一处间距一起吃掉，各行总宽都等于 **332**，正好撑满面板且右侧对齐。
 改宽只需改 `CONTENT_W`（`BTN_W` / `BTN_W2` / `INFO_W` 自动跟随）。
 
-**取样数值框**：固定五行，第一行 `HEX #RRGGBB`，其后 `RGB` / `HSB` / `CMYK` / `Lab`；宽 `INFO_TXT_W=224`、高 `5*15+4`（`makeInfoText(row, INFO_TXT_W, ...)`）。来源说明（`源色彩：路径·填充`）不在框内，由 `colorLabel()` 生成、放在框上方的固定标题 `lb`。HEX 由 `rgb2hex()`（大写）；Lab 由 `rgb2lab()`（sRGB→XYZ→CIE Lab、D65，纯显示参考、不参与运算）。标题靠 `clipText(desc, 12)` 截断防折行。右侧「复制」按钮复制 HEX（`hexOf()` + `setClipboard`，失败回退状态条）。
+**取样数值框**：固定五行，第一行 `HEX #RRGGBB`，其后 `RGB` / `HSB` / `CMYK` / `Lab`；宽 `INFO_TXT_W=224`、高 `5*15+4`（`makeInfoText(row, INFO_TXT_W, ...)`）。HEX 由 `rgb2hex()`（大写）；Lab 由 `rgb2lab()`（sRGB→XYZ→CIE Lab、D65，纯显示参考、不参与运算）。标题只显示「源色彩」/「目标色彩」。右侧「复制」按钮复制**数值框全部内容**（读 `teA/teB.text` → `setClipboard`，失败回退状态条，`doCopySample`）。
 **色板色不显示色名**（0.4.2）：专色只写「（专色）」或「（专色 50%）」，不再带 PANTONE 名。
 
 - 所有按钮高 `BTN_H = 26`；底部一行是「应用 218 + 重置 104」（含 10px 间距 = 332，与取样行等宽）。取样按钮宽 `SW_W=48`（与色块同宽）。
