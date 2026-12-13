@@ -1,6 +1,6 @@
 ﻿/**
  * ============================================================
- *  Color Delta 0.9.0  |  Illustrator 色差取样 / 偏移面板
+ *  Color Delta 0.9.1  |  Illustrator 色差取样 / 偏移面板
  * ------------------------------------------------------------
  *  做什么
  *    两个对象的色差 Δ = 目标 − 源，原样叠加到其它对象上。
@@ -25,8 +25,8 @@
  *    (未放进上面目录时用 文件 > 脚本 > 其他脚本… 选择本文件)
  *
  *  变更
- *    0.9.0  切模式换算的悬停详情里，「参考色」仅在换算涉及 CMYK 时才显示（RGB↔HSB 等确定性换算不再提示）。
- *    0.8.8  通道框自适应高度，模式框布局后对齐到通道框高度。
+ *    0.9.1  「复制」改为一次性输出所有模式(RGB/HSB/CMYK/Lab)+ΔE 的差值，与勾选无关；取消 ΔE 勾选框；勾选仅影响「应用」。
+ *    0.9.0  悬停详情「参考色」仅在涉及 CMYK 时显示。
  *    0.6.5  取样块改为带边框 panel；复制按钮垂直居中；通道数值等宽对齐（类似制表符）。
  *    0.6.0  取样区改为上下堆叠：每块 = 色块左边 + 数值区右边（分组更清晰），
  *           「取样」按钮置于色块下方，两块的「交换」按钮单独居中一行；
@@ -63,7 +63,7 @@
 
 (function () {
 
-    var VERSION = "0.9.0";
+    var VERSION = "0.9.1";
     var TITLE = "Color Delta v" + VERSION;
 
     /* =========================================================
@@ -1031,6 +1031,31 @@
                 B.cmyk[2] - A.cmyk[2], B.cmyk[3] - A.cmyk[3]];
     }
 
+    // 面板侧（同步）把 from 模式的 Δ 换算到 to 模式：以参考色为基准，先偏移再取新空间之差。
+    // 与主引擎的 AICD.convertDelta 同算法，但纯本地计算，供「复制」一次性输出所有模式用。
+    function localConvertDelta(from, to, d, refRgb, refCmyk, refAssign) {
+        var ref = {
+            rgb: refRgb, cmyk: refCmyk,
+            hsb: rgb2hsb(refRgb), lab: rgb2lab(refRgb),
+            assign: refAssign
+        };
+        var res = computeTarget(ref, from, d);
+        var rgb2 = (res.model === "CMYK") ? cmyk2rgb(res.vals) : toRgbInt(res.vals);
+        if (to === "CMYK") {
+            var c2 = (res.model === "CMYK") ? res.vals : rgb2cmyk(rgb2);
+            return [c2[0] - ref.cmyk[0], c2[1] - ref.cmyk[1], c2[2] - ref.cmyk[2], c2[3] - ref.cmyk[3]];
+        }
+        if (to === "HSB") {
+            var h2 = rgb2hsb(rgb2);
+            return [wrap180(h2[0] - ref.hsb[0]), h2[1] - ref.hsb[1], h2[2] - ref.hsb[2]];
+        }
+        if (to === "LAB") {
+            var l2 = rgb2lab(rgb2);
+            return [l2[0] - ref.lab[0], l2[1] - ref.lab[1], l2[2] - ref.lab[2]];
+        }
+        return [rgb2[0] - ref.rgb[0], rgb2[1] - ref.rgb[1], rgb2[2] - ref.rgb[2]];
+    }
+
     // 把主引擎回传的键值对还原成面板里的源 / 目标信息对象
     function infoFrom(r, p) {
         var rgb = parseNums(r[p + "rgb"], 3);
@@ -1061,7 +1086,7 @@
     var win, swA, swB, teA, teB, lbA, lbB;
     var rbRGB, rbHSB, rbCMYK, rbLAB;
     var chBox = null, pModeBox = null, curChk = [], curFlds = [], pendingMode = "", builtChMode = "";
-    var cbDE = null, teDE = null;   // Lab 模式的 ΔE 勾选框 / 显示值（ΔE 无方向，仅决定是否复制）
+    var teDE = null;   // Lab 模式的 ΔE 显示值（无方向、仅显示/复制，无勾选框）
     // 模式的唯一真相。AI 里的单选组不可靠（点一个不一定清掉别的），
     // 所以绝不从控件回读模式，只认这个变量；控件仅用于显示。
     var curMode = "RGB";
@@ -1078,7 +1103,6 @@
         mode: "", spot: 0,
         fill: true, stroke: true, path: true, text: true, group: true, expand: false,
         hsb: [true, true, true], rgb: [true, true, true], cmyk: [true, true, true, true], lab: [true, true, true],
-        de: true,   // Lab 模式下 ΔE 是否计入「复制」
         a: "", b: "",   // 源 / 目标色彩（含 RGB/CMYK/HSB、填充/描边、专色名、对象描述）
         d: ""           // 当前差值（4 个数值，含手改的）
     };
@@ -1157,7 +1181,6 @@
                 else if (k === "rgb") { prefs.rgb = bitsToMask(v, 3, true); }
                 else if (k === "cmyk") { prefs.cmyk = bitsToMask(v, 4, true); }
                 else if (k === "lab") { prefs.lab = bitsToMask(v, 3, true); }
-                else if (k === "de") { prefs.de = (v !== "0"); }
                 else if (k === "spot") { prefs.spot = clamp(parseInt(v, 10) || 0, 0, 2); }
                 else if (k === "fill") { prefs.fill = (v !== "0"); }
                 else if (k === "stroke") { prefs.stroke = (v !== "0"); }
@@ -1206,7 +1229,6 @@
             "rgb=" + maskToBits(chkVal.RGB),
             "cmyk=" + maskToBits(chkVal.CMYK),
             "lab=" + maskToBits(chkVal.LAB),
-            "de=" + ((cbDE && cbDE.value) ? "1" : (cbDE ? "0" : (prefs.de !== false ? "1" : "0"))),
             "spot=" + spotIdx,
             "fill=" + (fillOn ? "1" : "0"),
             "stroke=" + (strokeOn ? "1" : "0"),
@@ -1364,7 +1386,7 @@
                 mode: pendingMode || "RGB",
                 chk: { HSB: [true, true, true], RGB: [true, true, true], CMYK: [true, true, true, true], LAB: [true, true, true] },
                 f: ["0", "0", "0", "0"],
-                fill: true, stroke: true, spot: 0, de: true,
+                fill: true, stroke: true, spot: 0,
                 path: true, text: true, group: true, expand: false
             };
         }
@@ -1385,7 +1407,6 @@
         try { s.spot = ddSpot.selection ? ddSpot.selection.index : 0; } catch (e4) { }
         try { s.path = cbPath.value; s.text = cbText.value; s.group = cbGroup.value; } catch (e5) { }
         try { s.expand = cbExpand.value; } catch (e6) { }
-        try { s.de = cbDE ? cbDE.value : (prefs.de !== false); } catch (e7) { }
         savePrefs();
         return s;
     }
@@ -1402,7 +1423,6 @@
         try { ddSpot.selection = s.spot; } catch (e3) { }
         try { if (s.path !== undefined) { cbPath.value = s.path; cbText.value = s.text; cbGroup.value = s.group; } } catch (e3b) { }
         try { if (s.expand !== undefined) { cbExpand.value = s.expand; } } catch (e3c) { }
-        try { if (s.de !== undefined && cbDE) { cbDE.value = s.de; prefs.de = s.de; } } catch (e3e) { }
         // 通道控件已在 buildContent 里按快照模式建好，这里只回写勾选/禁用状态
         try {
             var mv = chkVal[s.mode] || [];
@@ -1819,7 +1839,7 @@
         builtChMode = m;
         curChk = [];
         curFlds = [];
-        cbDE = null; teDE = null;
+        teDE = null;
 
         var isCMYK = (m === "CMYK");
         var isLAB = (m === "LAB");
@@ -1857,15 +1877,13 @@
                 curChk.push(cb);
                 curFlds.push(tf);
             } else if (isLAB && i === 3) {
-                // Lab 第四行：ΔE（标量，无方向）。勾选仅控制是否计入「复制」，不参与偏移。
-                cbDE = row.add("checkbox", undefined, "ΔE");
-                cbDE.value = (prefs.de !== false);
-                cbDE.preferredSize = [54, 20];
-                cbDE.helpTip = "ΔE 是色差总量（无方向），不参与偏移；勾选仅决定是否把它计入「复制」结果";
+                // Lab 第四行：ΔE（标量，无方向）。不再有勾选框——它不参与偏移，复制时自动一并输出。
+                var deLbl = row.add("statictext", undefined, "ΔE");
+                deLbl.preferredSize = [54, 20];
+                deLbl.helpTip = "ΔE 是色差总量（无方向），不参与偏移；仅供参考，复制时会一并输出。";
                 var tde = makeInfoText(row, 64, 20);   // 不可编辑文本框（同「色彩说明」）
                 tde.text = "0.00";
                 teDE = tde;
-                cbDE.onClick = guard(function () { prefs.de = cbDE.value; savePrefs(); });
                 updateDeltaE();
             } else {
                 // 空行占位，保证固定四行高度
@@ -2286,31 +2304,28 @@
 
     function doCopy() {
         if (!layoutReady()) { return; }
-        var m = layoutMode();
-        var labels = fieldLabels();
-        var dec = fieldDecimals();
+        // 一次性输出「所有模式」的当前变化量（与勾选无关，勾选只影响「应用」）
+        var cm = layoutMode();
         var d = readDeltaFromUI();
-        var cset = activeChk();
-        var n = Math.min(cset.length, d.length);
-        var parts = [];
-        for (var i = 0; i < n; i++) {
-            if (!cset[i].value) { continue; }
-            parts.push(labels[i] + " " + fm(d[i], dec));
+        var ref = refColorFor(cm);
+        var order = ["RGB", "HSB", "CMYK", "LAB"];
+        var disp = { RGB: "ΔRGB", HSB: "ΔHSB", CMYK: "ΔCMYK", LAB: "ΔLab" };
+        var lines = [];
+        for (var i = 0; i < order.length; i++) {
+            var to = order[i];
+            var dv = (to === cm) ? d.slice(0)
+                                 : localConvertDelta(cm, to, d, ref.rgb, ref.cmyk, ref.assign);
+            var dec = (to === "RGB") ? 0 : 1;
+            lines.push(padRight(disp[to], 6) + numsToStr(dv, dec));
         }
-        // Lab：ΔE 是标量（无方向），勾选只决定是否把它计入复制结果
-        var deStr = "";
-        if (m === "LAB" && cbDE && cbDE.value && d.length >= 3) {
-            deStr = "ΔE " + fm(Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), 2);
-        }
-        if (parts.length === 0 && !deStr) {
-            setError("E05", "一个通道都没勾选，没有可复制的差值。");
-            return;
-        }
-        var txt = "Δ" + m + ": " + parts.join("  ");
-        if (deStr) { txt += (parts.length ? "  " : "") + deStr; }
+        // ΔE：Lab 色差总量（无方向），随复制一并输出
+        var labD = (cm === "LAB") ? d : localConvertDelta(cm, "LAB", d, ref.rgb, ref.cmyk, ref.assign);
+        var de = Math.sqrt(labD[0] * labD[0] + labD[1] * labD[1] + labD[2] * labD[2]);
+        lines.push(padRight("ΔE", 6) + fm(de, 2));
 
+        var txt = lines.join("\n");
         if (setClipboard(txt)) {
-            setStatus("✔ 已复制", txt);
+            setStatus("✔ 已复制全部模式差值", txt);
         } else {
             setError("E12", "系统剪贴板不可用。\n复制内容：" + txt);
         }
@@ -2440,7 +2455,7 @@
 
         prefs.fill = true; prefs.stroke = true;
         prefs.path = true; prefs.text = true; prefs.group = true;
-        prefs.expand = false; prefs.spot = 0; prefs.de = true;
+        prefs.expand = false; prefs.spot = 0;
         prefs.a = ""; prefs.b = ""; prefs.d = "";
         clearDeltaCache();
 
