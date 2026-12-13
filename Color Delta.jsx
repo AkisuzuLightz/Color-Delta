@@ -1,6 +1,6 @@
 ﻿/**
  * ============================================================
- *  Color Delta 0.8.2  |  Illustrator 色差取样 / 偏移面板
+ *  Color Delta 0.8.3  |  Illustrator 色差取样 / 偏移面板
  * ------------------------------------------------------------
  *  做什么
  *    两个对象的色差 Δ = 目标 − 源，原样叠加到其它对象上。
@@ -25,9 +25,9 @@
  *    (未放进上面目录时用 文件 > 脚本 > 其他脚本… 选择本文件)
  *
  *  变更
- *    0.8.2  ΔE 值改用 statictext 显示（修复值不显示）；复制按钮与重置按钮移到各行最右边；
- *           中号按钮宽改为 135（交换/计算/应用），小号仍 45（取样/复制/重置）。
- *    0.8.1  Lab 通道第二行加 ΔE（标量、无方向；勾选仅决定是否计入「复制」）。
+ *    0.8.3  状态栏「状态」文字改为 ⓘ 图标；四个模式单选等分拉开；CMYK 后加 ⚠（悬停说明色域转换风险）；
+ *           ΔE 数值改为不可编辑文本框（与色彩说明同款）。
+ *    0.8.2  ΔE 值显示修复；复制/重置移到最右；中号按钮宽 135。
  *    0.6.5  取样块改为带边框 panel；复制按钮垂直居中；通道数值等宽对齐（类似制表符）。
  *    0.6.0  取样区改为上下堆叠：每块 = 色块左边 + 数值区右边（分组更清晰），
  *           「取样」按钮置于色块下方，两块的「交换」按钮单独居中一行；
@@ -64,7 +64,7 @@
 
 (function () {
 
-    var VERSION = "0.8.2";
+    var VERSION = "0.8.3";
     var TITLE = "Color Delta v" + VERSION;
 
     /* =========================================================
@@ -1720,16 +1720,18 @@
         return te;
     }
 
-    // 状态条：一行「状态」标签 + 只读文本。返回 { row, text }。
-    // 用 row 包住标签，重建状态条时整行替换，保证「状态」始终在。
+    // 状态条：一行「ⓘ」图标 + 只读文本。返回 { row, text }。
+    // 用 row 包住标签，重建状态条时整行替换，保证「ⓘ」始终在。
     function makeStatusRow(parent, w, h) {
         var row = parent.add("group");
         row.orientation = "row";
         row.alignChildren = ["left", "center"];
         row.spacing = 4;
-        var lb = row.add("statictext", undefined, "状态");
-        lb.preferredSize = [LABEL_W, h];
-        var te = makeInfoText(row, w, h);
+        var ICON_W = 18;   // 「ⓘ」占位（比「状态」窄，省下的宽度给文本）
+        var lb = row.add("statictext", undefined, "ⓘ");
+        lb.preferredSize = [ICON_W, h];
+        lb.helpTip = "状态 / 详情";
+        var te = makeInfoText(row, w + (LABEL_W - ICON_W), h);
         return { row: row, text: te };
     }
 
@@ -1858,9 +1860,9 @@
             cbDE.value = (prefs.de !== false);
             cbDE.preferredSize = [50, 20];
             cbDE.helpTip = "ΔE 是色差总量（无方向），不参与偏移；勾选仅决定是否把它计入「复制」结果";
-            var tde = deCell.add("statictext", undefined, "0.00");
-            tde.preferredSize = [48, 20];
-            try { tde.justify = "center"; } catch (eJD) { }
+            // 不可编辑文本框（与「色彩说明」同款：multiline readonly、无边框），只显示数值
+            var tde = makeInfoText(deCell, 48, 20);
+            tde.text = "0.00";
             teDE = tde;
             cbDE.onClick = guard(function () { prefs.de = cbDE.value; savePrefs(); });
             updateDeltaE();
@@ -1920,14 +1922,29 @@
         p2.spacing = 6;
 
         var rowMode = p2.add("group");
-        rowMode.spacing = 6;
+        rowMode.alignment = ["fill", "top"];
+        rowMode.spacing = 0;
         var lblMode = rowMode.add("statictext", undefined, "模式：");
         lblMode.preferredSize = [LABEL_W, 20];
-        // 顺序：RGB → HSB → CMYK → LAB（0.7.0 起 RGB 在 HSB 前；0.8.0 新增 LAB）
-        rbRGB = rowMode.add("radiobutton", undefined, "RGB");
-        rbHSB = rowMode.add("radiobutton", undefined, "HSB");
-        rbCMYK = rowMode.add("radiobutton", undefined, "CMYK");
-        rbLAB = rowMode.add("radiobutton", undefined, "Lab");
+        // 四个模式在剩余宽度里等分（每格 MODE_CELL_W），单选居中——视觉上间距拉开且平分
+        var MODE_CELL_W = (CONTENT_W - LABEL_W) / 4;
+        function modeCell() {
+            var c = rowMode.add("group");
+            c.orientation = "row";
+            c.alignChildren = ["center", "center"];
+            c.preferredSize = [MODE_CELL_W, 20];
+            c.minimumSize = [MODE_CELL_W, 20];
+            return c;
+        }
+        // 顺序：RGB → HSB → CMYK → LAB
+        var cellRGB = modeCell(); rbRGB = cellRGB.add("radiobutton", undefined, "RGB");
+        var cellHSB = modeCell(); rbHSB = cellHSB.add("radiobutton", undefined, "HSB");
+        var cellCMYK = modeCell(); rbCMYK = cellCMYK.add("radiobutton", undefined, "CMYK");
+        if (rbCMYK) { rbCMYK.helpTip = "CMYK 是印刷色域，比屏幕 RGB / Lab 窄；把差值换算到 CMYK 或写入 CMYK 对象时，超色域颜色会被压缩。"; }
+        var warnC = cellCMYK.add("statictext", undefined, "⚠");
+        warnC.helpTip = "转换风险：CMYK 色域比 RGB / Lab 窄，LAB/HSB/RGB → CMYK 换算时，超出 CMYK 色域的颜色会被压缩，结果可能与原意有偏差。";
+        warnC.preferredSize = [14, 20];
+        var cellLAB = modeCell(); rbLAB = cellLAB.add("radiobutton", undefined, "Lab");
         // 建通道前先把模式定下来（来自快照 / 启动探测），避免建完再改
         syncRadios(pendingMode || "RGB");
 
