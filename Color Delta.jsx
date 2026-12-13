@@ -1,6 +1,6 @@
 ﻿/**
  * ============================================================
- *  Color Delta 0.6.4  |  Illustrator 色差取样 / 偏移面板
+ *  Color Delta 0.6.5  |  Illustrator 色差取样 / 偏移面板
  * ------------------------------------------------------------
  *  做什么
  *    两个对象的色差 Δ = 目标 − 源，原样叠加到其它对象上。
@@ -25,9 +25,9 @@
  *    (未放进上面目录时用 文件 > 脚本 > 其他脚本… 选择本文件)
  *
  *  变更
- *    0.6.4  取样块标题只留「源色彩 / 目标色彩」（去掉路径·填充等后缀）；整块（标题+色板+取样+
- *           文本框+复制）包成子组；「复制」按钮改为复制文本框全部内容。
- *    0.6.3  取样块的来源说明移出文本框、改固定标题；文本框第一行改为 HEX；右侧新增「复制」按钮。
+ *    0.6.5  取样块改为带边框的 panel（标题即源/目标色彩）；复制按钮相对文本框垂直居中；
+ *           文本框改用等宽字体，通道数值按固定列宽右对齐（类似制表符）。
+ *    0.6.4  取样块标题只留「源色彩 / 目标色彩」；整块包成子组；复制按钮复制文本框全部内容。
  *    0.6.0  取样区改为上下堆叠：每块 = 色块左边 + 数值区右边（分组更清晰），
  *           「取样」按钮置于色块下方，两块的「交换」按钮单独居中一行；
  *           面板内所有显示名统一为「Color Delta」（带空格，与文件名一致）。
@@ -63,7 +63,7 @@
 
 (function () {
 
-    var VERSION = "0.6.4";
+    var VERSION = "0.6.5";
     var TITLE = "Color Delta v" + VERSION;
 
     /* =========================================================
@@ -1206,9 +1206,11 @@
     // 取样区尺寸（0.6.0）：色块左、信息框右；块间居中放「交换」
     var SW_W = 48;                // 色块宽（「取样」按钮同宽，位于色块下方）
     var SW_H = 48;                // 色块高
+    var SAMPLE_MARGIN = 6;        // 取样块外框（panel）内边距
     var INFO_W = CONTENT_W - SW_W - 8;   // 信息区总宽 = 332 - 48 - 间距 8 = 276
     var COPY_W = 48;              // 取样信息框右侧「复制」按钮宽（0.6.3）
-    var INFO_TXT_W = INFO_W - COPY_W - 4;   // 数值框宽 = 276 - 48 - 4 = 224
+    // 数值框宽：整块（含 panel 边框内边距）铺满 CONTENT_W
+    var INFO_TXT_W = CONTENT_W - 2 * SAMPLE_MARGIN - SW_W - 8 - COPY_W - 4;   // = 212
 
     function mode() { return curMode; }
 
@@ -1245,22 +1247,48 @@
         return t.substring(0, n) + "…";
     }
 
+    // 左/右补空格（用于文本框里像制表符那样对齐各通道列）
+    function padLeft(s, n) {
+        s = String(s);
+        while (s.length < n) { s = " " + s; }
+        return s;
+    }
+    function padRight(s, n) {
+        s = String(s);
+        while (s.length < n) { s = s + " "; }
+        return s;
+    }
+
     // 取样块的标题：只保留「源色彩」/「目标色彩」，不带对象类型、填充/描边、专色等后缀
     function colorLabel(info, label) {
         return label;
     }
 
-    // 取样块文本框内容：第一行 HEX，其后 RGB / HSB / CMYK / Lab
+    // 取样块文本框内容：第一行 HEX，其后 RGB / HSB / CMYK / Lab。
+    // 通道按固定列宽右对齐（类似制表符），配合等宽字体可让各模式数值竖向对齐。
     function colorText(info, label) {
-        if (!info) { return "HEX   —"; }
-        if (!info.ok) { return "HEX   —"; }
-        var s = "HEX   " + rgb2hex(info.rgb) + "\n";
-        s += "RGB   " + Math.round(info.rgb[0]) + ", " + Math.round(info.rgb[1]) + ", " + Math.round(info.rgb[2]) + "\n";
-        s += "HSB   " + fm(info.hsb[0], 0) + ", " + fm(info.hsb[1], 0) + ", " + fm(info.hsb[2], 0) + "\n";
-        s += "CMYK  " + fm(info.cmyk[0], 1) + ", " + fm(info.cmyk[1], 1) + ", " + fm(info.cmyk[2], 1) + ", " + fm(info.cmyk[3], 1) + "\n";
+        if (!info || !info.ok) { return "HEX   —"; }
+        var CW = 5;                 // 每个通道数值列宽
         var lab = rgb2lab(info.rgb);
-        s += "Lab   " + fm(lab[0], 1) + ", " + fm(lab[1], 1) + ", " + fm(lab[2], 1);
-        return s;
+        var L1 = padRight("HEX", 5) + " " + rgb2hex(info.rgb);
+        var L2 = padRight("RGB", 5) + " " +
+                 padLeft(Math.round(info.rgb[0]), CW) + " " +
+                 padLeft(Math.round(info.rgb[1]), CW) + " " +
+                 padLeft(Math.round(info.rgb[2]), CW);
+        var L3 = padRight("HSB", 5) + " " +
+                 padLeft(fm(info.hsb[0], 0), CW) + " " +
+                 padLeft(fm(info.hsb[1], 0), CW) + " " +
+                 padLeft(fm(info.hsb[2], 0), CW);
+        var L4 = padRight("CMYK", 5) + " " +
+                 padLeft(fm(info.cmyk[0], 1), CW) + " " +
+                 padLeft(fm(info.cmyk[1], 1), CW) + " " +
+                 padLeft(fm(info.cmyk[2], 1), CW) + " " +
+                 padLeft(fm(info.cmyk[3], 1), CW);
+        var L5 = padRight("Lab", 5) + " " +
+                 padLeft(fm(lab[0], 1), CW) + " " +
+                 padLeft(fm(lab[1], 1), CW) + " " +
+                 padLeft(fm(lab[2], 1), CW);
+        return L1 + "\n" + L2 + "\n" + L3 + "\n" + L4 + "\n" + L5;
     }
 
     // 取某色的 HEX 字符串（复制按钮用），无有效颜色返回 ""
@@ -1642,21 +1670,18 @@
         return { row: row, text: te };
     }
 
-    // 取样区的一块（源 / 目标各一块）：
-    // 取样区块（源 / 目标各一块）：把标题 + 色板 + 取样按钮 + 文本框 + 复制按钮
-    // 全部包进一个子 group。标题只显示「源色彩」/「目标色彩」，不加边框。
-    //   标题（「源色彩」）
-    //   ┌ 左列：色块 + 「取样」按钮（按钮与色块同宽、在下方）
-    //   └ 右列：数值框(HEX/RGB/HSB/CMYK/Lab) + [复制]
+    // 取样区块（源 / 目标各一块）：用带边框的 panel 包裹整块，panel 标题即「源色彩」/「目标色彩」。
+    //   ┌ 源色彩 ─────────────────────────────────
+    //   │ [色块]   数值框(HEX/RGB/HSB/CMYK/Lab) [复制]
+    //   │ [取样]
+    //   └─────────────────────────────────────────
     // 两块上下堆叠，块与块之间居中放一颗「交换」。
     function makeSampleBlock(parent, btnLabel, btnTip, labelText, onSample, onCopy) {
-        var wrap = parent.add("group");       // 整个「源色彩 / 目标色彩」子集
+        var wrap = parent.add("panel", undefined, labelText);   // 带线框的块，标题=源/目标色彩
         wrap.orientation = "column";
         wrap.alignChildren = ["left", "top"];
-        wrap.spacing = 3;
-
-        // 标题只留「源色彩」/「目标色彩」，不带路径·填充等后缀
-        var lb = wrap.add("statictext", undefined, labelText);
+        wrap.margins = SAMPLE_MARGIN;
+        wrap.spacing = 4;
 
         var body = wrap.add("group");
         body.orientation = "row";
@@ -1675,20 +1700,23 @@
         btn.helpTip = btnTip;
         btn.onClick = guard(onSample);
 
-        // 右侧：数值框 + 复制按钮（同一行，顶端对齐）
+        // 右侧：数值框 + 复制按钮（复制按钮在文本框右侧、垂直居中对齐）
         var row = body.add("group");
         row.orientation = "row";
-        row.alignChildren = ["left", "top"];
+        row.alignChildren = ["left", "center"];   // 复制按钮相对文本框垂直居中
         row.spacing = 4;
 
         // 数值框五行（HEX / RGB / HSB / CMYK / Lab），右侧留出复制按钮
         var te = makeInfoText(row, INFO_TXT_W, 5 * 15 + 4);
+        // 等宽字体：让补空格后的各通道列能真正竖向对齐（类似制表符）；失败也不影响功能
+        try { te.graphics.font = ScriptUI.newFont("Courier New", "REGULAR", 12); } catch (eFN) { }
         var cbtn = row.add("button", undefined, "复制");
         cbtn.preferredSize = [COPY_W, BTN_H];
         cbtn.helpTip = "复制该取样框的全部内容";
         cbtn.onClick = guard(onCopy);
 
-        return { wrap: wrap, swatch: sw, text: te, label: lb, button: btn, copyBtn: cbtn };
+        // 标题来自 panel 自身，返回值里保留 label 字段以兼容旧引用（指向 panel，无 .text 写入）
+        return { wrap: wrap, swatch: sw, text: te, label: wrap, button: btn, copyBtn: cbtn };
     }
 
 
@@ -2006,9 +2034,6 @@
 
         teA.text = colorText(state.A, "源色彩");
         teB.text = colorText(state.B, "目标色彩");
-        try { lbA.text = colorLabel(state.A, "源色彩"); } catch (eLA) { }
-        try { lbB.text = colorLabel(state.B, "目标色彩"); } catch (eLB) { }
-
         try { win.layout.layout(true); } catch (e7) { }
         try { win.update(); } catch (e8) { }
         // 重建后第一次布局时色块尺寸可能还是 0，布局完成后再画一次
