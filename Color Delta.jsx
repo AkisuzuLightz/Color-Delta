@@ -1,6 +1,6 @@
 ﻿/**
  * ============================================================
- *  Color Delta 0.9.4  |  Illustrator 色差取样 / 偏移面板
+ *  Color Delta 0.9.5  |  Illustrator 色差取样 / 偏移面板
  * ------------------------------------------------------------
  *  做什么
  *    两个对象的色差 Δ = 目标 − 源，原样叠加到其它对象上。
@@ -25,8 +25,8 @@
  *    (未放进上面目录时用 文件 > 脚本 > 其他脚本… 选择本文件)
  *
  *  变更
- *    0.9.4  Lab 模式也加「ⓘ」悬停警告（说明色域裁剪与往返误差，与 CMYK 一致）。
- *    0.9.3  Lab 换算改走 app.convertSampleColor（ICC），取不到回退自写公式。
+ *    0.9.5  Lab 的 ⓘ 改为紧贴「Lab」（去掉单选框固定宽度，与 CMYK 一致）。
+ *    0.9.4  Lab 模式也加 ⓘ 悬停警告。
  *    0.6.5  取样块改为带边框 panel；复制按钮垂直居中；通道数值等宽对齐（类似制表符）。
  *    0.6.0  取样区改为上下堆叠：每块 = 色块左边 + 数值区右边（分组更清晰），
  *           「取样」按钮置于色块下方，两块的「交换」按钮单独居中一行；
@@ -63,7 +63,7 @@
 
 (function () {
 
-    var VERSION = "0.9.4";
+    var VERSION = "0.9.5";
     var TITLE = "Color Delta v" + VERSION;
 
     /* =========================================================
@@ -1999,7 +1999,6 @@
         labRow.spacing = 4;
         labRow.preferredSize = [BOX_W - 14, 20];
         var cellLAB = labRow.add("radiobutton", undefined, "Lab");
-        cellLAB.preferredSize = [BOX_W - 14 - 18, 20];
         rbLAB = cellLAB;
         var labInfo = labRow.add("statictext", undefined, "ⓘ");
         labInfo.helpTip = "转换风险：Lab 色域远大于屏幕 RGB 与 CMYK，Lab → RGB/CMYK 写回时超出目标色域的颜色会被压缩；且 Lab 换算优先用文档 ICC、取不到时用内置近似公式，往返会存在误差。";
