@@ -1,6 +1,6 @@
 ﻿/**
  * ============================================================
- *  Color Delta 0.6.5  |  Illustrator 色差取样 / 偏移面板
+ *  Color Delta 0.7.0  |  Illustrator 色差取样 / 偏移面板
  * ------------------------------------------------------------
  *  做什么
  *    两个对象的色差 Δ = 目标 − 源，原样叠加到其它对象上。
@@ -25,9 +25,9 @@
  *    (未放进上面目录时用 文件 > 脚本 > 其他脚本… 选择本文件)
  *
  *  变更
- *    0.6.5  取样块改为带边框的 panel（标题即源/目标色彩）；复制按钮相对文本框垂直居中；
- *           文本框改用等宽字体，通道数值按固定列宽右对齐（类似制表符）。
- *    0.6.4  取样块标题只留「源色彩 / 目标色彩」；整块包成子组；复制按钮复制文本框全部内容。
+ *    0.7.0  取样数值框改「贴合高度」（高恰 5 行、文字垂直居中），色块预览相应缩到 45×45 保持等高协调；
+ *           「交换」按钮符号改 ⇅；差值面板模式顺序改为 RGB → HSB → CMYK（HSB 与 RGB 对调）。
+ *    0.6.5  取样块改为带边框 panel；复制按钮垂直居中；通道数值等宽对齐（类似制表符）。
  *    0.6.0  取样区改为上下堆叠：每块 = 色块左边 + 数值区右边（分组更清晰），
  *           「取样」按钮置于色块下方，两块的「交换」按钮单独居中一行；
  *           面板内所有显示名统一为「Color Delta」（带空格，与文件名一致）。
@@ -63,7 +63,7 @@
 
 (function () {
 
-    var VERSION = "0.6.5";
+    var VERSION = "0.7.0";
     var TITLE = "Color Delta v" + VERSION;
 
     /* =========================================================
@@ -1203,14 +1203,18 @@
     var BTN_W2 = BTN_W * 2 + BTN_GAP;    // = 218
     var LABEL_W = 44;             // 左侧标签列宽（模式 / 通道 / 外观 / 对象 / 高级 / 专色）
 
-    // 取样区尺寸（0.6.0）：色块左、信息框右；块间居中放「交换」
-    var SW_W = 48;                // 色块宽（「取样」按钮同宽，位于色块下方）
-    var SW_H = 48;                // 色块高
+    // 取样区尺寸（0.7.0）：色块左、数值框右；块间居中放「交换」。
+    // 数值框用「贴合高度法」：高度恰为 5 行文字，文字即垂直居中；
+    // 色块预览相应缩小，令左侧「色块 + 取样按钮」与右侧数值框等高、整体协调。
+    var COLOR_LINE_H = 15;        // 数值框每行高度
+    var COLOR_LINES = 5;          // HEX / RGB / HSB / CMYK / Lab
+    var COLOR_BOX_H = COLOR_LINE_H * COLOR_LINES;   // = 75（贴合 5 行）
+    var SW_W = 45;                // 色块宽（「取样」按钮同宽，位于色块下方）
+    var SW_H = 45;                // 色块高（方形）
     var SAMPLE_MARGIN = 6;        // 取样块外框（panel）内边距
-    var INFO_W = CONTENT_W - SW_W - 8;   // 信息区总宽 = 332 - 48 - 间距 8 = 276
-    var COPY_W = 48;              // 取样信息框右侧「复制」按钮宽（0.6.3）
+    var COPY_W = 48;              // 取样信息框右侧「复制」按钮宽
     // 数值框宽：整块（含 panel 边框内边距）铺满 CONTENT_W
-    var INFO_TXT_W = CONTENT_W - 2 * SAMPLE_MARGIN - SW_W - 8 - COPY_W - 4;   // = 212
+    var INFO_TXT_W = CONTENT_W - 2 * SAMPLE_MARGIN - SW_W - 8 - COPY_W - 4;   // = 215
 
     function mode() { return curMode; }
 
@@ -1676,6 +1680,7 @@
     //   │ [取样]
     //   └─────────────────────────────────────────
     // 两块上下堆叠，块与块之间居中放一颗「交换」。
+    // 数值框「贴合高度」：高恰为 5 行，文字在框内即垂直居中；左列「色块+取样按钮」与框等高。
     function makeSampleBlock(parent, btnLabel, btnTip, labelText, onSample, onCopy) {
         var wrap = parent.add("panel", undefined, labelText);   // 带线框的块，标题=源/目标色彩
         wrap.orientation = "column";
@@ -1685,7 +1690,7 @@
 
         var body = wrap.add("group");
         body.orientation = "row";
-        body.alignChildren = ["left", "top"];
+        body.alignChildren = ["left", "center"];   // 两列等高、整体垂直居中对齐
         body.spacing = 8;
 
         // 左侧竖列：色块在上，「取样」按钮在下（与色块左对齐、同宽）
@@ -1706,8 +1711,8 @@
         row.alignChildren = ["left", "center"];   // 复制按钮相对文本框垂直居中
         row.spacing = 4;
 
-        // 数值框五行（HEX / RGB / HSB / CMYK / Lab），右侧留出复制按钮
-        var te = makeInfoText(row, INFO_TXT_W, 5 * 15 + 4);
+        // 数值框高 = 5 行（贴合），文字在框内垂直居中；右侧留出复制按钮
+        var te = makeInfoText(row, INFO_TXT_W, COLOR_BOX_H);
         // 等宽字体：让补空格后的各通道列能真正竖向对齐（类似制表符）；失败也不影响功能
         try { te.graphics.font = ScriptUI.newFont("Courier New", "REGULAR", 12); } catch (eFN) { }
         var cbtn = row.add("button", undefined, "复制");
@@ -1805,7 +1810,7 @@
         // 交换：单独一行、水平居中（两颗取样按钮已移到各自色块下方）
         var rowSwap = p1.add("group");
         rowSwap.alignment = ["center", "top"];
-        var btnSwap = rowSwap.add("button", undefined, "⇄ 交换");
+        var btnSwap = rowSwap.add("button", undefined, "⇅ 交换");
         btnSwap.preferredSize = [BTN_W, BTN_H];
         btnSwap.helpTip = "源色彩与目标色彩对调；差值不变，需要反方向请再点「计算」";
         btnSwap.onClick = guard(function () { doSwap(); });
@@ -1828,8 +1833,9 @@
         rowMode.spacing = 6;
         var lblMode = rowMode.add("statictext", undefined, "模式：");
         lblMode.preferredSize = [LABEL_W, 20];
-        rbHSB = rowMode.add("radiobutton", undefined, "HSB");
+        // 顺序：RGB → HSB → CMYK（0.7.0 起把 RGB 与 HSB 调换）
         rbRGB = rowMode.add("radiobutton", undefined, "RGB");
+        rbHSB = rowMode.add("radiobutton", undefined, "HSB");
         rbCMYK = rowMode.add("radiobutton", undefined, "CMYK");
         // 建通道前先把模式定下来（来自快照 / 启动探测），避免建完再改
         syncRadios(pendingMode || "RGB");
