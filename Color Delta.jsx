@@ -1,6 +1,6 @@
 ﻿/**
  * ============================================================
- *  Color Delta 0.8.4  |  Illustrator 色差取样 / 偏移面板
+ *  Color Delta 0.8.5  |  Illustrator 色差取样 / 偏移面板
  * ------------------------------------------------------------
  *  做什么
  *    两个对象的色差 Δ = 目标 − 源，原样叠加到其它对象上。
@@ -25,8 +25,8 @@
  *    (未放进上面目录时用 文件 > 脚本 > 其他脚本… 选择本文件)
  *
  *  变更
- *    0.8.4  「模式」「通道」改为上下两个带边框的竖排框，各占四行（通道框固定四行高度不跳）；CMYK 后的 ⚠ 改为 ⓘ。
- *    0.8.3  状态栏「状态」改为 ⓘ；四模式等分；CMYK 后加 ⚠；ΔE 数值改不可编辑文本框。
+ *    0.8.5  「模式」与「通道」两个框改为左右并排（等宽各半、各四行），差值面板更矮。
+ *    0.8.4  模式/通道改为带边框竖排框各四行；CMYK 后的 ⚠ 改 ⓘ。
  *    0.6.5  取样块改为带边框 panel；复制按钮垂直居中；通道数值等宽对齐（类似制表符）。
  *    0.6.0  取样区改为上下堆叠：每块 = 色块左边 + 数值区右边（分组更清晰），
  *           「取样」按钮置于色块下方，两块的「交换」按钮单独居中一行；
@@ -63,7 +63,7 @@
 
 (function () {
 
-    var VERSION = "0.8.4";
+    var VERSION = "0.8.5";
     var TITLE = "Color Delta v" + VERSION;
 
     /* =========================================================
@@ -1902,12 +1902,22 @@
         p2.margins = 10;
         p2.spacing = 6;
 
+        // 「模式」与「通道」两个框并排（左右），各占四行
+        var BOX_W = (CONTENT_W - 8) / 2;   // 两个框等宽并排（间距 8）
+        var BOX_H = 128;                   // 约四行高度 + 标题/内边距（留些余量防裁切）
+        var rowTwin = p2.add("group");
+        rowTwin.alignment = ["fill", "top"];
+        rowTwin.orientation = "row";
+        rowTwin.alignChildren = ["left", "top"];
+        rowTwin.spacing = 8;
+
         // 模式框：带边框，四个模式竖排（占四行）
-        var pMode = p2.add("panel", undefined, "模式");
+        var pMode = rowTwin.add("panel", undefined, "模式");
         pMode.orientation = "column";
         pMode.alignChildren = ["left", "top"];
         pMode.margins = 6;
         pMode.spacing = 2;
+        try { pMode.preferredSize = [BOX_W, BOX_H]; pMode.minimumSize = [BOX_W, 0]; } catch (eMW) { }
         rbRGB = pMode.add("radiobutton", undefined, "RGB");
         rbHSB = pMode.add("radiobutton", undefined, "HSB");
         var cmykRow = pMode.add("group");
@@ -1924,11 +1934,12 @@
         syncRadios(pendingMode || "RGB");
 
         // 通道框：带边框，通道竖排（固定四行：CMYK 四通道 / RGB·HSB 三通道+空行 / Lab 三通道+ΔE）
-        chBox = p2.add("panel", undefined, "通道");
+        chBox = rowTwin.add("panel", undefined, "通道");
         chBox.orientation = "column";
         chBox.alignChildren = ["left", "top"];
         chBox.margins = 6;
         chBox.spacing = 2;
+        try { chBox.preferredSize = [BOX_W, BOX_H]; chBox.minimumSize = [BOX_W, 0]; } catch (eMW2) { }
         buildChannelUI();
         pendingMode = "";
 
