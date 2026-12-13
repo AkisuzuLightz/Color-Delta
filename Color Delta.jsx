@@ -1,6 +1,6 @@
 ﻿/**
  * ============================================================
- *  Color Delta 0.9.1  |  Illustrator 色差取样 / 偏移面板
+ *  Color Delta 0.9.2  |  Illustrator 色差取样 / 偏移面板
  * ------------------------------------------------------------
  *  做什么
  *    两个对象的色差 Δ = 目标 − 源，原样叠加到其它对象上。
@@ -25,8 +25,9 @@
  *    (未放进上面目录时用 文件 > 脚本 > 其他脚本… 选择本文件)
  *
  *  变更
- *    0.9.1  「复制」改为一次性输出所有模式(RGB/HSB/CMYK/Lab)+ΔE 的差值，与勾选无关；取消 ΔE 勾选框；勾选仅影响「应用」。
- *    0.9.0  悬停详情「参考色」仅在涉及 CMYK 时显示。
+ *    0.9.2  修复「交换后预览色块不更新」（自绘色块只在重建时重绘；恢复 deferRebuild，bug 源自 0.3.11 去掉重建）；
+ *           状态条横向撑满（宽 = CONTENT_W + 2*PANEL_MARGIN）。
+ *    0.9.1  「复制」输出所有模式差值；取消 ΔE 勾选框；勾选仅影响应用。
  *    0.6.5  取样块改为带边框 panel；复制按钮垂直居中；通道数值等宽对齐（类似制表符）。
  *    0.6.0  取样区改为上下堆叠：每块 = 色块左边 + 数值区右边（分组更清晰），
  *           「取样」按钮置于色块下方，两块的「交换」按钮单独居中一行；
@@ -63,7 +64,7 @@
 
 (function () {
 
-    var VERSION = "0.9.1";
+    var VERSION = "0.9.2";
     var TITLE = "Color Delta v" + VERSION;
 
     /* =========================================================
@@ -1264,7 +1265,9 @@
     var cbFill, cbStroke, ddSpot, teStatus, teStatusRow, cbPath, cbText, cbGroup, cbExpand;
     var btnApply;
     // 按钮按角色分两档：小号 SW_W=45（取样/复制/重置），中号 BTN_W=135（交换/计算/应用，0.8.2）。
-    var CONTENT_W = 332;                 // 面板内容宽（chBox / 状态条同宽）
+    var CONTENT_W = 332;                 // 面板内容宽（chBox 等）
+    var PANEL_MARGIN = 10;               // 各 panel 的内边距（p1/p2/p3）
+    var STATUS_W = CONTENT_W + 2 * PANEL_MARGIN;   // 状态条总宽 = 各面板外沿宽（=352），横向撑满
     var BTN_GAP = 10;                    // 按钮间距
     var BTN_W = 135;                     // 中号按钮宽（交换 / 计算 / 应用）
     var BTN_H = 26;
@@ -1580,7 +1583,7 @@
             return;
         }
         try {
-            var stRow = makeStatusRow(win, CONTENT_W - LABEL_W - 4, 20);
+            var stRow = makeStatusRow(win, STATUS_W, 20);
             teStatusRow = stRow.row;
             teStatus = stRow.text;
             teStatus.text = txt;
@@ -1743,18 +1746,19 @@
         return te;
     }
 
-    // 状态条：一行「ⓘ」图标 + 只读文本。返回 { row, text }。
+    // 状态条：一行「ⓘ」图标 + 只读文本（横向撑满整窗宽）。返回 { row, text }。
     // 用 row 包住标签，重建状态条时整行替换，保证「ⓘ」始终在。
-    function makeStatusRow(parent, w, h) {
+    function makeStatusRow(parent, totalW, h) {
         var row = parent.add("group");
         row.orientation = "row";
+        row.alignment = ["fill", "top"];
         row.alignChildren = ["left", "center"];
         row.spacing = 4;
-        var ICON_W = 18;   // 「ⓘ」占位（比「状态」窄，省下的宽度给文本）
+        var ICON_W = 18;   // 「ⓘ」占位
         var lb = row.add("statictext", undefined, "ⓘ");
         lb.preferredSize = [ICON_W, h];
         lb.helpTip = "状态 / 详情";
-        var te = makeInfoText(row, w + (LABEL_W - ICON_W), h);
+        var te = makeInfoText(row, totalW - ICON_W - 4, h);
         return { row: row, text: te };
     }
 
@@ -2072,7 +2076,7 @@
         btnReset.helpTip = "清空取样、差值与全部设置，回到默认值（需二次确认）";
 
         // 状态栏放最下面：一行「状态」+ 只读文本（详情在悬停提示里）
-        var stRow = makeStatusRow(win, CONTENT_W - LABEL_W - 4, 20);
+        var stRow = makeStatusRow(win, STATUS_W, 20);
         teStatusRow = stRow.row;
         teStatus = stRow.text;
 
@@ -2364,12 +2368,14 @@
         var t = state.A;
         state.A = state.B;
         state.B = t;
-        // 交换只改数据，不改布局：在点击事件里同步刷新即可，不需要重建（少闪一次）
+        // 交换只改数据；但色块是自绘 panel、需一次重绘才会显示新颜色，
+        // 所以借一次 BridgeTalk 往返做延迟重建（与 0.3.x 一致），否则预览图不交换。
         refreshUI();
         savePrefs();
         setStatus("✔ 已交换",
                   "源 = " + ((state.A && state.A.ok) ? state.A.itemDesc : "空") + "\n" +
                   "目标 = " + ((state.B && state.B.ok) ? state.B.itemDesc : "空"));
+        deferRebuild();
     }
 
     function doSample(which) {
