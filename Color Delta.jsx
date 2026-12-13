@@ -1,6 +1,6 @@
 ﻿/**
  * ============================================================
- *  Color Delta 0.9.3  |  Illustrator 色差取样 / 偏移面板
+ *  Color Delta 0.9.4  |  Illustrator 色差取样 / 偏移面板
  * ------------------------------------------------------------
  *  做什么
  *    两个对象的色差 Δ = 目标 − 源，原样叠加到其它对象上。
@@ -25,9 +25,8 @@
  *    (未放进上面目录时用 文件 > 脚本 > 其他脚本… 选择本文件)
  *
  *  变更
- *    0.9.3  Lab 换算改走 app.convertSampleColor（跟随文档 ICC，更准），取不到再回退自写公式；
- *           rgb2lab/lab2rgb 拆出 Fallback 版。降低 Lab 往返误差。
- *    0.9.2  修复交换后预览色块不更新；状态条撑满。
+ *    0.9.4  Lab 模式也加「ⓘ」悬停警告（说明色域裁剪与往返误差，与 CMYK 一致）。
+ *    0.9.3  Lab 换算改走 app.convertSampleColor（ICC），取不到回退自写公式。
  *    0.6.5  取样块改为带边框 panel；复制按钮垂直居中；通道数值等宽对齐（类似制表符）。
  *    0.6.0  取样区改为上下堆叠：每块 = 色块左边 + 数值区右边（分组更清晰），
  *           「取样」按钮置于色块下方，两块的「交换」按钮单独居中一行；
@@ -64,7 +63,7 @@
 
 (function () {
 
-    var VERSION = "0.9.3";
+    var VERSION = "0.9.4";
     var TITLE = "Color Delta v" + VERSION;
 
     /* =========================================================
@@ -1994,9 +1993,16 @@
         rbCMYK.helpTip = "CMYK 是印刷色域，比屏幕 RGB / Lab 窄；把差值换算到 CMYK 或写入 CMYK 对象时，超色域颜色会被压缩。";
         var cmykInfo = cmykRow.add("statictext", undefined, "ⓘ");
         cmykInfo.helpTip = "转换风险：CMYK 色域比 RGB / Lab 窄，LAB/HSB/RGB → CMYK 换算时，超出 CMYK 色域的颜色会被压缩，结果可能与原意有偏差。";
-        var cellLAB = pMode.add("radiobutton", undefined, "Lab");
-        cellLAB.preferredSize = [BOX_W - 14, 20];
+        var labRow = pMode.add("group");
+        labRow.orientation = "row";
+        labRow.alignChildren = ["left", "center"];
+        labRow.spacing = 4;
+        labRow.preferredSize = [BOX_W - 14, 20];
+        var cellLAB = labRow.add("radiobutton", undefined, "Lab");
+        cellLAB.preferredSize = [BOX_W - 14 - 18, 20];
         rbLAB = cellLAB;
+        var labInfo = labRow.add("statictext", undefined, "ⓘ");
+        labInfo.helpTip = "转换风险：Lab 色域远大于屏幕 RGB 与 CMYK，Lab → RGB/CMYK 写回时超出目标色域的颜色会被压缩；且 Lab 换算优先用文档 ICC、取不到时用内置近似公式，往返会存在误差。";
         // 建通道前先把模式定下来（来自快照 / 启动探测），避免建完再改
         syncRadios(pendingMode || "RGB");
 
