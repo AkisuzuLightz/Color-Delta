@@ -1,6 +1,6 @@
 ﻿/**
  * ============================================================
- *  Color Delta 0.8.7  |  Illustrator 色差取样 / 偏移面板
+ *  Color Delta 0.8.8  |  Illustrator 色差取样 / 偏移面板
  * ------------------------------------------------------------
  *  做什么
  *    两个对象的色差 Δ = 目标 − 源，原样叠加到其它对象上。
@@ -25,8 +25,8 @@
  *    (未放进上面目录时用 文件 > 脚本 > 其他脚本… 选择本文件)
  *
  *  变更
- *    0.8.7  模式/通道两框改为「只锁宽度、高度自适应」——高度贴合四行内容（不再固定 130 过高），两框行结构一致故等高对齐。
- *    0.8.6  模式/通道两框锁定同尺寸以对齐（宽度问题修复）。
+ *    0.8.8  通道框自适应高度，模式框布局后主动对齐到通道框高度（alignModeToChannel），两框严格等高。
+ *    0.8.7  模式/通道两框只锁宽度、高度自适应。
  *    0.6.5  取样块改为带边框 panel；复制按钮垂直居中；通道数值等宽对齐（类似制表符）。
  *    0.6.0  取样区改为上下堆叠：每块 = 色块左边 + 数值区右边（分组更清晰），
  *           「取样」按钮置于色块下方，两块的「交换」按钮单独居中一行；
@@ -63,7 +63,7 @@
 
 (function () {
 
-    var VERSION = "0.8.7";
+    var VERSION = "0.8.8";
     var TITLE = "Color Delta v" + VERSION;
 
     /* =========================================================
@@ -1060,7 +1060,7 @@
 
     var win, swA, swB, teA, teB, lbA, lbB;
     var rbRGB, rbHSB, rbCMYK, rbLAB;
-    var chBox = null, curChk = [], curFlds = [], pendingMode = "", builtChMode = "";
+    var chBox = null, pModeBox = null, curChk = [], curFlds = [], pendingMode = "", builtChMode = "";
     var cbDE = null, teDE = null;   // Lab 模式的 ΔE 勾选框 / 显示值（ΔE 无方向，仅决定是否复制）
     // 模式的唯一真相。AI 里的单选组不可靠（点一个不一定清掉别的），
     // 所以绝不从控件回读模式，只认这个变量；控件仅用于显示。
@@ -1595,6 +1595,7 @@
             if (loc) { try { win.location = loc; } catch (e6) { } }
             try { win.layout.layout(true); } catch (e7) { }
             try { win.update(); } catch (e8) { }
+            try { alignModeToChannel(); } catch (eAM) { }
         }
         // 不变量：单选状态必须与刚建好的通道布局一致，否则会卡在“切换中”
         try { if (builtChMode && mode() !== builtChMode) { syncRadios(builtChMode); } } catch (e10) { }
@@ -1738,6 +1739,21 @@
     function fixBoxWidth(p, w) {
         try { p.minimumSize = [w, 0]; } catch (e1) { }
         try { p.maximumSize = [w, 10000]; } catch (e2) { }
+    }
+
+    // 让「通道」框自适应高度，「模式」框主动拉高到与通道框等高（通道通常因文本框更高）。
+    // 只有在布局完成、能读到实际尺寸时才有意义；测不到就跳过。
+    function alignModeToChannel() {
+        if (!pModeBox || !chBox) { return; }
+        try {
+            var ch = 0, cw = 0;
+            try { ch = chBox.size[1]; cw = chBox.size[0]; } catch (e0) { }
+            if (!ch || ch < 20 || !cw) { return; }
+            // 把模式框高度锁成与通道框相同（宽度保持等宽）
+            try { pModeBox.minimumSize = [cw, ch]; } catch (e1) { }
+            try { pModeBox.maximumSize = [cw, ch]; } catch (e2) { }
+            try { win.layout.layout(true); } catch (e3) { }
+        } catch (e) { }
     }
 
     // 取样区块（源 / 目标各一块）：用带边框的 panel 包裹整块，panel 标题即「源色彩」/「目标色彩」。
@@ -1918,6 +1934,7 @@
 
         // 模式框：带边框，四个模式竖排（占四行）
         var pMode = rowTwin.add("panel", undefined, "模式");
+        pModeBox = pMode;
         pMode.orientation = "column";
         pMode.alignChildren = ["left", "top"];
         pMode.margins = 6;
@@ -2156,6 +2173,8 @@
         // 重建后第一次布局时色块尺寸可能还是 0，布局完成后再画一次
         paintSwatch(swA);
         paintSwatch(swB);
+        // 布局完成后：让模式框主动对齐到通道框高度（通道通常更高）
+        alignModeToChannel();
     }
 
     // 把数值写进当前模式的输入框（计算 / 模式换算 / 启动恢复都走这里）
