@@ -1,6 +1,6 @@
 ﻿/**
  * ============================================================
- *  Color Delta 0.8.6  |  Illustrator 色差取样 / 偏移面板
+ *  Color Delta 0.8.7  |  Illustrator 色差取样 / 偏移面板
  * ------------------------------------------------------------
  *  做什么
  *    两个对象的色差 Δ = 目标 − 源，原样叠加到其它对象上。
@@ -25,8 +25,8 @@
  *    (未放进上面目录时用 文件 > 脚本 > 其他脚本… 选择本文件)
  *
  *  变更
- *    0.8.6  「模式」「通道」两框用 fixBoxSize 钉成同一尺寸(min=preferred=maximum)，解决文本框导致宽度不齐、严格对齐。
- *    0.8.5  模式与通道改为左右并排（等宽各半）。
+ *    0.8.7  模式/通道两框改为「只锁宽度、高度自适应」——高度贴合四行内容（不再固定 130 过高），两框行结构一致故等高对齐。
+ *    0.8.6  模式/通道两框锁定同尺寸以对齐（宽度问题修复）。
  *    0.6.5  取样块改为带边框 panel；复制按钮垂直居中；通道数值等宽对齐（类似制表符）。
  *    0.6.0  取样区改为上下堆叠：每块 = 色块左边 + 数值区右边（分组更清晰），
  *           「取样」按钮置于色块下方，两块的「交换」按钮单独居中一行；
@@ -63,7 +63,7 @@
 
 (function () {
 
-    var VERSION = "0.8.6";
+    var VERSION = "0.8.7";
     var TITLE = "Color Delta v" + VERSION;
 
     /* =========================================================
@@ -1734,11 +1734,10 @@
         return { row: row, text: te };
     }
 
-    // 把 panel 钉成固定尺寸（min = preferred = maximum），用于并排两框严格对齐
-    function fixBoxSize(p, w, h) {
-        try { p.minimumSize = [w, h]; } catch (e1) { }
-        try { p.preferredSize = [w, h]; } catch (e2) { }
-        try { p.maximumSize = [w, h]; } catch (e3) { }
+    // 只锁 panel 的宽度（min=max=w），高度交给内容自适应 → 高度贴合内容、两框因行结构一致而等高
+    function fixBoxWidth(p, w) {
+        try { p.minimumSize = [w, 0]; } catch (e1) { }
+        try { p.maximumSize = [w, 10000]; } catch (e2) { }
     }
 
     // 取样区块（源 / 目标各一块）：用带边框的 panel 包裹整块，panel 标题即「源色彩」/「目标色彩」。
@@ -1909,9 +1908,8 @@
         p2.margins = 10;
         p2.spacing = 6;
 
-        // 「模式」与「通道」两个框并排（左右），各占四行；两框钉死成同一尺寸 → 严格对齐
+        // 「模式」与「通道」两个框并排（左右），宽度锁死同宽，高度随内容自适应（贴合四行、对齐）
         var BOX_W = (CONTENT_W - 8) / 2;   // 两个框等宽并排（间距 8）
-        var BOX_H = 130;                   // 固定高度（4 行 + 标题/内边距，留余量防裁切）
         var rowTwin = p2.add("group");
         rowTwin.alignment = ["fill", "top"];
         rowTwin.orientation = "row";
@@ -1924,7 +1922,7 @@
         pMode.alignChildren = ["left", "top"];
         pMode.margins = 6;
         pMode.spacing = 2;
-        fixBoxSize(pMode, BOX_W, BOX_H);
+        fixBoxWidth(pMode, BOX_W);
         rbRGB = pMode.add("radiobutton", undefined, "RGB");
         rbRGB.preferredSize = [BOX_W - 14, 20];
         rbHSB = pMode.add("radiobutton", undefined, "HSB");
@@ -1950,7 +1948,7 @@
         chBox.alignChildren = ["left", "top"];
         chBox.margins = 6;
         chBox.spacing = 2;
-        fixBoxSize(chBox, BOX_W, BOX_H);
+        fixBoxWidth(chBox, BOX_W);
         buildChannelUI();
         pendingMode = "";
 
