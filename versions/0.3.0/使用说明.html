@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ColorDelta 使用说明 v0.2.0</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --sub:#5b6573; --line:#e3e7ec;
+    --accent:#2563eb; --accent-soft:#eef3ff; --warn:#b45309; --warn-soft:#fff7ed;
+    --ok:#15803d; --ok-soft:#f0fdf4;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; padding:40px 20px 80px; background:var(--bg); color:var(--ink);
+    font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",-apple-system,"Segoe UI",sans-serif;
+    font-size:15px; line-height:1.75;
+  }
+  .wrap{max-width:840px; margin:0 auto}
+  header{margin-bottom:32px}
+  h1{font-size:26px; font-weight:600; margin:0 0 6px; letter-spacing:.2px}
+  .sub{color:var(--sub); font-size:14px}
+  .tag{display:inline-block; padding:2px 8px; border-radius:999px; background:var(--accent-soft);
+       color:var(--accent); font-size:12px; margin-left:8px; vertical-align:2px}
+  section{background:var(--card); border:1px solid var(--line); border-radius:12px; padding:22px 24px; margin-bottom:18px}
+  h2{font-size:17px; font-weight:600; margin:0 0 14px; display:flex; align-items:center; gap:10px}
+  h2 .n{width:24px;height:24px;border-radius:7px;background:var(--accent);color:#fff;
+        font-size:13px;display:flex;align-items:center;justify-content:center;flex:0 0 24px}
+  h3{font-size:15px; font-weight:600; margin:22px 0 8px}
+  p{margin:8px 0}
+  ul,ol{margin:8px 0 8px 22px; padding:0}
+  li{margin:5px 0}
+  code{background:#f0f2f5; border-radius:4px; padding:1px 5px; font-size:13px;
+       font-family:Consolas,"Courier New",monospace}
+  table{width:100%; border-collapse:collapse; margin:12px 0; font-size:14px}
+  th,td{text-align:left; padding:9px 10px; border-bottom:1px solid var(--line); vertical-align:top}
+  th{background:#fafbfc; font-weight:600; color:var(--sub); font-size:13px}
+  tr:last-child td{border-bottom:none}
+  .callout{border-radius:10px; padding:14px 16px; margin:14px 0; font-size:14px}
+  .callout.formula{background:var(--accent-soft); border:1px solid #d6e2ff}
+  .callout.warn{background:var(--warn-soft); border:1px solid #fde3c4; color:#7c3f06}
+  .callout.ok{background:var(--ok-soft); border:1px solid #cceedd; color:#14532d}
+  .callout b{font-weight:600}
+  .steps{counter-reset:s; list-style:none; margin:14px 0 0; padding:0}
+  .steps li{counter-increment:s; position:relative; padding:0 0 0 42px; margin:0 0 16px}
+  .steps li::before{content:counter(s); position:absolute; left:0; top:1px; width:28px; height:28px;
+    border-radius:9px; background:#eef1f5; color:var(--accent); font-weight:600; font-size:14px;
+    display:flex; align-items:center; justify-content:center}
+  .steps b{display:block; font-weight:600}
+  .steps span{color:var(--sub); font-size:14px}
+  .panel-mock{border:1px solid #cfd6de; border-radius:10px; padding:10px; background:#fbfcfd; margin:16px 0; font-size:12px}
+  .pm-row{border:1px solid #dde3ea; border-radius:6px; background:#fff; padding:7px 9px; margin-bottom:7px; color:var(--sub)}
+  .pm-row strong{color:var(--ink); font-weight:600}
+  .pm-status{background:#f3f6fa; border-style:dashed}
+  .pm-btns{display:flex; gap:6px; margin:6px 0 2px}
+  .pm-btns i{flex:1; text-align:center; font-style:normal; border:1px solid #cfd6de; border-radius:5px;
+    background:#fff; padding:4px 0; color:var(--ink); font-size:11.5px}
+  .note{font-size:13px; color:var(--sub)}
+  .kbd{display:inline-block; border:1px solid #cfd6de; border-bottom-width:2px; border-radius:4px;
+       padding:0 5px; font-size:12px; background:#fff}
+  footer{color:var(--sub); font-size:13px; text-align:center; margin-top:26px}
+  @media print{
+    body{background:#fff; padding:0}
+    section{border:none; padding:0 0 18px; margin-bottom:14px}
+    h2 .n{background:#333}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>ColorDelta 使用说明<span class="tag">v0.3.0 · 稳定版</span></h1>
+  <div class="sub">Adobe Illustrator 色差取样与偏移面板 · 适用于 CC 2019 ~ 2026（Windows / macOS）</div>
+</header>
+
+<section>
+  <h2><span class="n">·</span>先理解一件事：它搬的是「色差」，不是「颜色」</h2>
+  <div class="callout formula">
+    <b>Δ = 目标 − 源</b>　（源色彩是基准，目标色彩是你要的那个色）<br>
+    应用时：<b>新颜色 = 对象原来的颜色 + Δ</b>
+  </div>
+  <p>所以它不是「用吸管把目标色涂到别人身上」，而是把「A 到 B 的那一段偏移」原样搬到其他对象上。
+     结果是这些对象保持各自的明暗关系，只是整体往同一个方向挪了一格 —— 这就是它比「重新着色」更准的地方。</p>
+  <p>这个面板只做「搬运色差」一件事，没有「直接变成目标色」的功能 —— 那种需求用吸管或直接填色更快。</p>
+</section>
+
+<section>
+  <h2><span class="n">1</span>三步上手</h2>
+
+  <div class="callout warn">
+    <b>最容易踩的坑：面板不会跟着你点击的对象自动取样。</b><br>
+    必须先<b>在画布上选中对象</b>，再<b>回来点按钮</b>。点一下画布上的图形，只是改变了选中状态，脚本不会自己执行。
+  </div>
+
+  <ol class="steps">
+    <li><b>取源色彩：选中「基准色」对象</b>
+      <span>在画布上点选那个颜色正确的参考对象（比如标准色的色块），然后点面板里的「取样源色彩」。
+            底部状态条会显示 ✔ 和取到的 RGB / CMYK。</span></li>
+    <li><b>取目标色彩：选中「想要的颜色」对象</b>
+      <span>再点选另一个对象（比如客户给的参考图里的那个色），点「取样目标色彩」。
+            源色彩和目标色彩都有了之后，「差值」面板会自动算好。</span></li>
+    <li><b>应用：选中所有要改色的对象</b>
+      <span>可以框选、Shift 多选。然后点「应用偏移」，状态条会回报「几个填充 / 几个描边」被改了。</span></li>
+  </ol>
+
+  <p>方向反了（想让两者对调）？点「取样」面板右侧的「<b>交换</b>」，差值会自动取反，不用重新取样。</p>
+  <p class="note">取样取的是<b>选区最上层</b>的那个对象（Illustrator 的选区是「前 → 后」排序）。所以多选时，只会用到最上面那一个。</p>
+
+  <div class="panel-mock">
+    <div class="pm-row"><strong>取样</strong>
+      <div class="pm-btns"><i>取样源色彩</i><i>取样目标色彩</i><i>交换</i></div>
+      <div style="margin-top:6px">源色彩色块 + RGB/HSB/CMYK　/　目标色彩色块 + 数值</div>
+    </div>
+    <div class="pm-row"><strong>差值</strong>
+      <div class="pm-btns"><i>HSB</i><i>RGB</i><i>CMYK</i></div>
+      <div style="margin-top:6px">[√] H [ 0 ]　[√] S [ 0 ]　[√] B [ 0 ]　　三格一行</div>
+      <div style="margin-top:4px">[√] C [ 0 ]　[√] M [ 0 ]　/　[√] Y [ 0 ]　[√] K [ 0 ]　　CMYK 两行</div>
+      <div class="pm-btns"><i>重算</i><i>复制</i></div>
+    </div>
+    <div class="pm-row"><strong>应用</strong>
+      <div class="pm-btns"><i>☑ 填充</i><i>☑ 描边</i></div>
+      <div style="margin-top:6px">范围：☑ 路径　☑ 文本　☑ 编组内</div>
+      <div style="margin-top:4px">高级：☐ 展开复合形状后处理（不可逆）</div>
+      <div style="margin-top:4px">专色：[ 跳过 / 转印刷色 / 偏移专色本身 ]</div>
+      <div class="pm-btns"><i>应用偏移</i></div>
+    </div>
+    <div class="pm-row pm-status"><strong>状态条</strong>　✔ 已按 Δ 偏移：3 个填充 / 0 个描边</div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">2</span>面板各区域说明</h2>
+  <table>
+    <tr><th style="width:170px">区域</th><th>作用</th></tr>
+    <tr><td>最底部状态条</td><td>每次点击的结果都写在这：<b>✔</b> 成功并告诉你下一步；<b>⚠</b> 失败原因。打开面板时显示「已连接：文档名（当前选中 N 个）」，说明面板与 Illustrator 的通道正常。</td></tr>
+    <tr><td>取样 · 色块与数值</td><td>上排色块是源色彩（基准），下排是目标色彩。色块旁边是该颜色的 RGB / HSB / CMYK 三套数值，方便核对。</td></tr>
+    <tr><td>取样 · 交换</td><td>源色彩与目标色彩对调，差值同时取反。发现方向反了、或想反方向偏移时点它，不用重新取样。</td></tr>
+    <tr><td>差值 · 模式（HSB / RGB / CMYK）</td><td>决定「用哪套通道来描述并叠加差值」。CMYK 文档建议用 CMYK，可以做到零换算。切换模式时面板会重建一次（闪一下），输入框按新模式的 Δ 重填；状态条会先显示「正在切换…」再变成「已切换到 …」。</td></tr>
+    <tr><td>差值 · 通道勾选框</td><td>每个差值输入框前面就是一个勾选框（如 <code>[√] H</code>），默认全勾。RGB / HSB 的三个通道排成一行，CMYK 的四个通道排成两行。取消勾选的通道差值按 0 处理，输入框变灰。</td></tr>
+    <tr><td>差值 · 重算</td><td>按当前源色彩 / 目标色彩重新计算。手改过数值后想恢复，点它。</td></tr>
+    <tr><td>差值 · 复制</td><td>把当前模式下<b>已勾选</b>通道的差值复制成一行文本到系统剪贴板，手改过的数值也会被复制。</td></tr>
+    <tr><td>差值 · 输入框</td><td>可以直接手改，手改后不用点「重算」，直接去应用即可。</td></tr>
+    <tr><td>应用 · 填充 / 描边</td><td>只改填充、只改描边，还是都改。文本对象的填充与描边同样受控。</td></tr>
+    <tr><td>应用 · 范围</td><td><b>路径</b>（含复合路径）、<b>文本</b>（含路径文本）、<b>编组内</b>（是否钻进编组）。三个都勾 = 全处理。<br><span class="note">「编组内」只控制要不要钻进去，钻进去之后组内对象仍受「路径 / 文本」开关约束。</span></td></tr>
+    <tr><td>应用 · 高级 → 展开复合形状</td><td>复合形状在脚本里是 <code>PluginItem</code>，子路径完全不暴露，必须先「对象 &gt; 扩展」才能改。<b>不可逆</b>，默认关闭。它同样受「编组内」控制：不勾就不会去动组里的东西。</td></tr>
+    <tr><td>应用 · 专色</td><td>三档：<b>跳过</b>（保留专色不动）；<b>转印刷色后偏移</b>（只把所选对象变成印刷色，其它对象仍用原专色）；<b>偏移专色本身</b>（改专色色板定义，文档里所有用到它的对象一起变，含淡印和渐变节点）。</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2><span class="n">3</span>四个典型场景</h2>
+
+  <h3>场景一：整套图里同一个主色，整体调一档</h3>
+  <p>画册里 30 个图标都用了同一个蓝，现在整体要暗一点、绿一点。</p>
+  <ol>
+    <li>选中其中任意一个图标 → 「取样源色彩」；</li>
+    <li>再用拾色器把它的颜色改到你满意（或选另一个已调好的对象）→ 「取样目标色彩」；</li>
+    <li>全选这些图标 → 「应用偏移」。</li>
+  </ol>
+  <p class="note">只想动其中一部分，就用选择工具（或魔棒）先把它们选出来，再应用 —— 脚本不会自作主张猜你想改哪些。</p>
+
+  <h3>场景二：用一对参考色「校准」配色</h3>
+  <p>客户给的参考图里，橙是 A、调过的橙是 B；你手上这套插画用的是自己的一版橙，想套用同样的调整力度。</p>
+  <p>源、目标取好后，直接选中你自己的那批对象应用差值 —— 注意 Δ 是<b>绝对量</b>（如 H −5.6°、S +4），你的原色色相不同也会被平移同样的角度，这通常正是想要的效果。</p>
+
+  <h3>场景三：手输一个固定偏移</h3>
+  <p>不需要取样，直接在「差值」面板里填数：比如 HSB 模式下 B 通道填 +8、S 填 −5，然后选中对象点「应用偏移」。
+     <span class="note">这种情况下源色彩可以不取；只有「重算」需要源和目标。</span></p>
+
+  <h3>场景四：一个专色贯穿全稿，想整体调</h3>
+  <p>包装稿里 PANTONE 123 C 出现在 40 个对象上，有的还是 50% 淡印。</p>
+  <ol>
+    <li>源 / 目标取好，差值算出来；</li>
+    <li>选中任意一个用了该专色的对象；</li>
+    <li>专色下拉选「<b>偏移专色本身（影响全文档）</b>」→ 「应用偏移」。</li>
+  </ol>
+  <p class="note">改的是色板定义，40 个对象连同淡印、渐变里的这个专色一起更新，一次到位；状态条会告诉你是哪个专色。反悔直接 Ctrl+Z。</p>
+</section>
+
+<section>
+  <h2><span class="n">4</span>复制差值 · 只偏移部分通道</h2>
+
+  <h3>一键复制差值</h3>
+  <p>「差值」面板里的「复制」把<b>当前模式、已勾选通道</b>的差值复制到系统剪贴板，一行文本：</p>
+  <p><code>ΔHSB: H -5.7  S 0  B 0</code></p>
+  <p>复制的是输入框里的数字，所以手改过的值也会被复制。未勾选的通道不会出现在结果里 —— 只复制真正会生效的那几个分量，例如只勾 C、M 时输出 <code>ΔCMYK: C 9  M -51.3</code>。一个都没勾时会提示「没有可复制的差值」。</p>
+  <p class="note">Windows 走系统剪贴板（PowerShell 的 Set-Clipboard，不闪窗口、中文正常）；macOS 用 pbcopy。若系统剪贴板不可用，状态条会直接把内容显示出来，手动 Ctrl+C 即可。</p>
+
+  <h3>只偏移勾选的通道</h3>
+  <p>每个差值输入框前面就是一个勾选框（<code>[√] R</code>），RGB/HSB 三个、CMYK 四个，<b>默认全勾</b>。取消勾选的通道，差值按 0 处理，那个分量原地不动；输入框会变灰（仍可看数值）。</p>
+  <ul>
+    <li>只改色相、不动明暗：HSB 模式只勾 <b>H</b>；</li>
+    <li>只降饱和度：HSB 模式只勾 <b>S</b>；</li>
+    <li>只调印刷的品红与青：CMYK 模式只勾 <b>C</b>、<b>M</b>。</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="n">5</span>Δ 到底是多少（算一遍给你看）</h2>
+  <p>源色彩 = <code>RGB 255,204,0</code>，目标色彩 = <code>RGB 255,180,0</code>：</p>
+  <table>
+    <tr><th>模式</th><th>Δ</th><th>把一个 <code>RGB 0,102,255</code> 的对象加上 Δ 之后</th></tr>
+    <tr><td>RGB</td><td>0, −24, 0</td><td>0, 78, 255</td></tr>
+    <tr><td>HSB</td><td>−5.65°, 0, 0</td><td>色相 216° → 210.35°，得 0, 126, 255</td></tr>
+    <tr><td>CMYK（CMYK 文档）</td><td>0, +10, −10, 0</td><td>CMYK 值直接相加，全程不经过 RGB</td></tr>
+  </table>
+  <p class="note">HSB 的色相差值永远走最短路径，落在 ±180° 内（350° 到 10° 是 +20°，不是 −340°）。</p>
+</section>
+
+<section>
+  <h2><span class="n">6</span>支持和限制</h2>
+  <table>
+    <tr><th style="width:190px">对象类型</th><th>处理方式</th></tr>
+    <tr><td>普通路径 / 复合路径</td><td>填充与描边都能改（复合路径会同时写父对象和子路径）</td></tr>
+    <tr><td>文本、路径文本</td><td>整段文本的填充与描边一起改（不区分单个字符颜色）</td></tr>
+    <tr><td>编组</td><td>递归处理组内物件，<b>需勾选「范围 → 编组内」</b>，否则整组被跳过</td></tr>
+    <tr><td>复合形状（Pathfinder）</td><td>脚本里是 <code>PluginItem</code>，读不到子路径。<b>需勾「展开复合形状后处理」</b>（会执行「对象 &gt; 扩展」，不可逆）</td></tr>
+    <tr><td>专色</td><td>三档：跳过 / 转印刷色（只影响所选对象）/ 改专色定义（影响全文档）</td></tr>
+    <tr><td>渐变 / 图案</td><td>跳过，并在状态条里计数</td></tr>
+    <tr><td>位图 / 网格 / 图表 / 符号实例 / 实时上色</td><td>不支持（没有可写的纯色填充）。符号实例、实时上色组需先「对象 &gt; 扩展」</td></tr>
+    <tr><td>实时效果（投影 / 羽化 / 圆角…）</td><td>脚本接口完全不暴露，需先「对象 &gt; 扩展外观」</td></tr>
+    <tr><td>锁定 / 隐藏对象</td><td>跳过</td></tr>
+  </table>
+
+  <h3>应用后什么都没改？先看状态条</h3>
+  <p>状态条会按顺序给出这些线索：</p>
+  <ul>
+    <li><code>选中类型：SymbolItem、PluginItem</code> —— 选区里只有这些脚本改不了的类型；</li>
+    <li><code>有 1 个复合形状（PluginItem）未处理</code> —— 去勾「展开复合形状后处理」；</li>
+    <li><code>找到 1 个 PluginItem，但「对象 &gt; 扩展」没生效</code> —— 手动执行一次「对象 &gt; 扩展」；</li>
+    <li><code>诊断：CompoundPathItem/fill:渐变</code> —— 逐项说明是「读不到颜色 / 无颜色 / 渐变 / 图案 / 写入失败」中的哪一种。</li>
+  </ul>
+
+  <h3>精度说明</h3>
+  <ul>
+    <li><b>CMYK 文档 + CMYK 差值</b>：全程用 CMYK 原值，零色彩空间换算，最准。</li>
+    <li><b>RGB 文档 + RGB/HSB 差值</b>：RGB 与 HSB 之间用标准公式互转，无损失。</li>
+    <li><b>跨模式</b>（例如在 CMYK 对象上用 HSB 差值）：会经过一次 RGB 中转，借用 Illustrator 自己的色彩引擎（跟随文档 ICC 配置），有轻微损失，属正常。</li>
+    <li>写回时会保留对象原本的色彩模式，不会在 CMYK 稿里冒出一个 RGB 色。</li>
+    <li>CMYK 值按 0.1% 取整，反复叠加会有极小的累积误差。</li>
+    <li>HSB 对纯黑（B=0）和纯灰（S=0）无意义：这类颜色的色相、饱和度加减不会产生可见变化。</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="n">7</span>安装与卸载</h2>
+  <h3>安装</h3>
+  <p>把 <code>ColorDelta.jsx</code> 复制到 Illustrator 的脚本目录，重启 AI，之后它就出现在菜单里：</p>
+  <table>
+    <tr><th style="width:110px">系统</th><th>路径</th></tr>
+    <tr><td>Windows</td><td><code>C:\Program Files\Adobe\Adobe Illustrator 2026\Presets\zh_CN\脚本\</code><br><span class="note">英文版：<code>Presets\en_US\Scripts\</code></span></td></tr>
+    <tr><td>macOS</td><td><code>/Applications/Adobe Illustrator 2026/Presets.localized/zh_CN/脚本/</code></td></tr>
+  </table>
+  <p>不想装也可以：<b>文件 &gt; 脚本 &gt; 其他脚本…</b> 直接选文件运行（每次会弹一次安全提示）。</p>
+  <p class="note">关掉那个提示（Adobe 官方做法）：新建一个 .jsx，内容为
+     <code>app.preferences.setBooleanPreference("ShowExternalJSXWarning", false)</code>，运行一次即可。</p>
+  <p class="note">卸载：删掉这个 .jsx 文件，重启 AI。</p>
+  <p class="note">随包另附：<code>ColorDelta_v0.1.0_stable.jsx</code>（早期稳定版，只有基础取样 / 偏移 / 复制 / 交换）与 <code>SPEC.md</code>（技术规格与交接文档）。日常使用 <code>ColorDelta.jsx</code> 即可，另外两个只是留档。</p>
+</section>
+
+<section>
+  <h2><span class="n">8</span>常见问题</h2>
+
+  <h3>状态条一直停在「正在连接 Illustrator…」或「读取中…」</h3>
+  <p>Illustrator 的浮动面板（ScriptUI palette）<b>不能直接访问文档</b>，本脚本是靠 BridgeTalk 把指令发回 AI 主引擎执行的。如果这条通道被阻断（极少见，通常是 AI 无响应、或文档正在渲染大文件），状态条就会停在「读取中」。</p>
+  <p>处理：稍等再点一次按钮（内置 4 秒超时解锁，不会永久卡死）；仍不行就关掉面板重新运行脚本。打开时的「已连接：…」一行就是通道自检结果。</p>
+
+  <h3>点了「取样源色彩」，再点画布上的对象，没反应</h3>
+  <p>这是正常的：脚本只在你<b>点按钮</b>的那一刻读一次选区，点画布不会触发任何操作。顺序是
+     「<b>先选中对象 → 再点按钮</b>」。<br>
+     如果已经这样做了还是没反应，看状态条：<br>
+     · 「⚠ 画布上没有选中任何对象」= 选区是空的，可能点到了空白处或对象被锁定；<br>
+     · 「⚠ 取到的是「渐变」」= 这个对象的填充是渐变，脚本读不出单一颜色；<br>
+     · 「⚠ 内部错误：…（第 xx 行）」= 脚本报错，记下这句话即可定位。</p>
+
+  <h3>应用之后颜色没变化</h3>
+  <ul>
+    <li>源和目标取的是同一个颜色，差值全为 0；</li>
+    <li>差值全填了 0，或通道全被取消勾选；</li>
+    <li>选中的对象是渐变 / 位图 / 专色 / 符号，被跳过了（状态条会列出跳过数量与诊断）；</li>
+    <li>「范围」里对应的类型没勾（比如取消「文本」，文本就不会被处理）。</li>
+  </ul>
+
+  <h3>复合形状展开后还是不动</h3>
+  <p>先确认三件事：<b>「编组内」</b>和<b>「展开复合形状后处理」</b>都勾上（复合形状经常躺在编组里）；展开是不可逆的，操作前存盘。
+     如果状态条写「找到 N 个，展开 0 个」，说明这台机器上「对象 &gt; 扩展」的命令没被触发，手动执行一次「对象 &gt; 扩展」，然后不勾展开直接应用即可。</p>
+
+  <h3>能批量撤销吗</h3>
+  <p>按 <span class="kbd">Ctrl</span>+<span class="kbd">Z</span>（macOS 是 ⌘Z）。Illustrator 有时会把一次脚本改动拆成多步撤销，连续按几下即可回到应用前。</p>
+
+  <h3>面板关掉了，取样的颜色会丢吗</h3>
+  <p>会。数值只在面板打开期间保留在内存里，关掉就重置。重开面板重新取样即可。</p>
+
+  <h3>可以在多个文档之间用同一组 Δ 吗</h3>
+  <p>可以。面板是全局的，切换文档后源、目标与差值都还在，直接在新文档里选中对象应用即可。</p>
+
+  <h3>预览色块看着比画布上鲜亮</h3>
+  <p>多半不是换算错了，而是<b>这个窗口不参与色彩管理</b>。Illustrator 自带的取色器也有同样毛病：小预览色块不套用文档的色彩配置，在广色域屏幕上会明显更艳。</p>
+  <p>要判断色相是否偏，别看色块，看色块下面的 RGB / HSB / CMYK 数值 —— 数值是准的，色块只作参考。</p>
+
+  <h3>每次操作后面板会闪一下</h3>
+  <p>这是刻意的：Illustrator 的浮动面板在接收后台消息后不会立即重绘，所以每次取样 / 应用 / 交换之后，脚本会把面板里的控件清空重建一次，用重建强制画一遍（只重建内容，不销毁窗口）。窗口位置、勾选状态、输入框里的数值都会还原。</p>
+  <p class="note">切换模式（HSB / RGB / CMYK）也会重建一次：通道数从 3 个变 4 个、布局也要换，只能整块重建。数值会按当前模式的 Δ 重新填好。</p>
+  <p class="note">如果状态条显示「通道布局正在切换…」，说明这次重建没落地：脚本会自动重试一次，也可以再点一次模式按钮。两次都不行就关掉面板重新运行脚本。</p>
+
+  <h3>为什么「范围」里没有「效果」</h3>
+  <p>Illustrator 的脚本接口（ExtendScript DOM）<b>完全不暴露实时效果</b>——投影、羽化、圆角这些效果的参数既读不到也写不到，所以没法按“有没有效果”筛选，更没法改效果里的颜色。想在效果上改色，只能先「对象 &gt; 扩展外观」把效果变成路径，脚本才能碰到。</p>
+  <p class="note">如果还想要别的筛选维度，可以实现的有：透明度、混合模式、是否在剪切蒙版内、描边粗细、填充是纯色还是渐变/图案。</p>
+
+  <h3>中文显示成乱码</h3>
+  <p>说明文件被保存成了非 UTF-8。用 VS Code / Notepad++ 以 <b>UTF-8 with BOM</b> 另存即可。</p>
+</section>
+
+<footer>ColorDelta v0.3.0（稳定版）· 纯 ExtendScript 脚本，不修改 AI 安装目录、不联网、无需授权校验</footer>
+
+</div>
+</body>
+</html>
