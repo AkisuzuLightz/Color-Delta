@@ -1,6 +1,6 @@
 ﻿/**
  * ============================================================
- *  Color Delta 0.6.2  |  Illustrator 色差取样 / 偏移面板
+ *  Color Delta 0.6.3  |  Illustrator 色差取样 / 偏移面板
  * ------------------------------------------------------------
  *  做什么
  *    两个对象的色差 Δ = 目标 − 源，原样叠加到其它对象上。
@@ -25,6 +25,8 @@
  *    (未放进上面目录时用 文件 > 脚本 > 其他脚本… 选择本文件)
  *
  *  变更
+ *    0.6.3  取样块的来源说明（源色彩：路径·填充）移出文本框、改固定标题；
+ *           文本框第一行改为 HEX；文本框略微缩短、右侧新增「复制」按钮（复制 HEX）。
  *    0.6.2  状态条前加「状态：」标签；取样信息框新增 HEX（RGB 行）与 Lab（末行）。
  *    0.6.0  取样区改为上下堆叠：每块 = 色块左边 + 数值区右边（分组更清晰），
  *           「取样」按钮置于色块下方，两块的「交换」按钮单独居中一行；
@@ -61,7 +63,7 @@
 
 (function () {
 
-    var VERSION = "0.6.2";
+    var VERSION = "0.6.3";
     var TITLE = "Color Delta v" + VERSION;
 
     /* =========================================================
@@ -1016,7 +1018,7 @@
     } catch (e) { }
     g.__aiColorDeltaWin = null;
 
-    var win, swA, swB, teA, teB;
+    var win, swA, swB, teA, teB, lbA, lbB;
     var rbRGB, rbHSB, rbCMYK;
     var chBox = null, curChk = [], curFlds = [], pendingMode = "", builtChMode = "";
     // 模式的唯一真相。AI 里的单选组不可靠（点一个不一定清掉别的），
@@ -1204,7 +1206,9 @@
     // 取样区尺寸（0.6.0）：色块左、信息框右；块间居中放「交换」
     var SW_W = 48;                // 色块宽（「取样」按钮同宽，位于色块下方）
     var SW_H = 48;                // 色块高
-    var INFO_W = CONTENT_W - SW_W - 8;   // 信息框宽 = 332 - 48 - 间距 8 = 276
+    var INFO_W = CONTENT_W - SW_W - 8;   // 信息区总宽 = 332 - 48 - 间距 8 = 276
+    var COPY_W = 48;              // 取样信息框右侧「复制」按钮宽（0.6.3）
+    var INFO_TXT_W = INFO_W - COPY_W - 4;   // 数值框宽 = 276 - 48 - 4 = 224
 
     function mode() { return curMode; }
 
@@ -1241,25 +1245,37 @@
         return t.substring(0, n) + "…";
     }
 
-    function colorText(info, label) {
+    // 取样块的固定标题行（不在文本框内）：如「源色彩：矩形 · 填充」
+    function colorLabel(info, label) {
         if (!info) { return label + "：未取样"; }
         if (!info.ok) { return label + "：" + info.kind + "（不支持偏移）"; }
         var s = label + "：" + (info.itemDesc ? clipText(info.itemDesc, 12) + " · " : "") +
                 (info.slot === "stroke" ? "描边" : "填充");
         if (info.isSpot) {
-            // 色板色只标“专色 + 淡印”，不显示色名：名字长且会挤掉后面几行
             s += "（专色";
             if (info.tint < 100) { s += " " + fm(info.tint, 0) + "%"; }
             s += "）";
         }
-        s += "\n";
-        s += "RGB   " + Math.round(info.rgb[0]) + ", " + Math.round(info.rgb[1]) + ", " + Math.round(info.rgb[2]) +
-             "   HEX " + rgb2hex(info.rgb) + "\n";
+        return s;
+    }
+
+    // 取样块文本框内容：第一行 HEX，其后 RGB / HSB / CMYK / Lab
+    function colorText(info, label) {
+        if (!info) { return "HEX   —"; }
+        if (!info.ok) { return "HEX   —"; }
+        var s = "HEX   " + rgb2hex(info.rgb) + "\n";
+        s += "RGB   " + Math.round(info.rgb[0]) + ", " + Math.round(info.rgb[1]) + ", " + Math.round(info.rgb[2]) + "\n";
         s += "HSB   " + fm(info.hsb[0], 0) + ", " + fm(info.hsb[1], 0) + ", " + fm(info.hsb[2], 0) + "\n";
         s += "CMYK  " + fm(info.cmyk[0], 1) + ", " + fm(info.cmyk[1], 1) + ", " + fm(info.cmyk[2], 1) + ", " + fm(info.cmyk[3], 1) + "\n";
         var lab = rgb2lab(info.rgb);
         s += "Lab   " + fm(lab[0], 1) + ", " + fm(lab[1], 1) + ", " + fm(lab[2], 1);
         return s;
+    }
+
+    // 取某色的 HEX 字符串（复制按钮用），无有效颜色返回 ""
+    function hexOf(info) {
+        if (!info || !info.ok) { return ""; }
+        return rgb2hex(info.rgb);
     }
 
     // BridgeTalk 回调里更新界面时，Illustrator 会把重绘推迟到窗口重新激活。
@@ -1637,9 +1653,9 @@
 
     // 取样区的一块（源 / 目标各一块）：
     //   左：色块 + 其下「取样」按钮（按钮与色块同宽，位于左下角）
-    //   右：信息框（说明 + RGB·HEX / HSB / CMYK / Lab 五行，够高不折行）
+    //   右：固定标题行（来源说明，不在文本框内）+ 其下 [数值框(HEX/RGB/HSB/CMYK/Lab) + 复制按钮]
     // 两块上下堆叠，块与块之间居中放一颗「交换」。
-    function makeSampleBlock(parent, btnLabel, btnTip, onSample) {
+    function makeSampleBlock(parent, btnLabel, btnTip, labelText, onSample, onCopy) {
         var block = parent.add("group");
         block.orientation = "row";
         block.alignChildren = ["left", "top"];
@@ -1657,10 +1673,28 @@
         btn.helpTip = btnTip;
         btn.onClick = guard(onSample);
 
-        // 信息框：五行文字（说明 + RGB·HEX / HSB / CMYK / Lab），高度按五行给足
-        var te = makeInfoText(block, INFO_W, 5 * 15 + 4);
+        // 右侧竖列：固定标题（来源说明）+ [数值框 + 复制按钮]
+        var infoCol = block.add("group");
+        infoCol.orientation = "column";
+        infoCol.alignChildren = ["left", "top"];
+        infoCol.spacing = 3;
 
-        return { swatch: sw, text: te, button: btn };
+        var lb = infoCol.add("statictext", undefined, labelText);
+        lb.preferredSize = [INFO_W, 18];
+
+        var row = infoCol.add("group");
+        row.orientation = "row";
+        row.alignChildren = ["left", "top"];
+        row.spacing = 4;
+
+        // 数值框五行（HEX / RGB / HSB / CMYK / Lab），右侧留出复制按钮
+        var te = makeInfoText(row, INFO_TXT_W, 5 * 15 + 4);
+        var cbtn = row.add("button", undefined, "复制");
+        cbtn.preferredSize = [COPY_W, BTN_H];
+        cbtn.helpTip = "复制该取样颜色的 HEX 值";
+        cbtn.onClick = guard(onCopy);
+
+        return { swatch: sw, text: te, label: lb, button: btn, copyBtn: cbtn };
     }
 
 
@@ -1738,11 +1772,13 @@
         p1.margins = 10;
         p1.spacing = 6;
 
-        // 源：色块左边 + 数值右边，取色按钮在色块下方
+        // 源：色块左边 + 数值右边，取色按钮在色块下方；右侧带固定标题 + 复制按钮
         var blockA = makeSampleBlock(p1, "取样",
             "把当前选中对象的颜色记为源色彩（基准色）",
-            function () { doSample("A"); });
-        swA = blockA.swatch; teA = blockA.text;
+            "源色彩：未取样",
+            function () { doSample("A"); },
+            function () { doCopyHex("A"); });
+        swA = blockA.swatch; teA = blockA.text; lbA = blockA.label;
 
         // 交换：单独一行、水平居中（两颗取样按钮已移到各自色块下方）
         var rowSwap = p1.add("group");
@@ -1755,8 +1791,10 @@
         // 目标：结构同源
         var blockB = makeSampleBlock(p1, "取样",
             "把当前选中对象的颜色记为目标色彩",
-            function () { doSample("B"); });
-        swB = blockB.swatch; teB = blockB.text;
+            "目标色彩：未取样",
+            function () { doSample("B"); },
+            function () { doCopyHex("B"); });
+        swB = blockB.swatch; teB = blockB.text; lbB = blockB.label;
 
         var p2 = win.add("panel", undefined, "差值");
         p2.orientation = "column";
@@ -1974,6 +2012,8 @@
 
         teA.text = colorText(state.A, "源色彩");
         teB.text = colorText(state.B, "目标色彩");
+        try { lbA.text = colorLabel(state.A, "源色彩"); } catch (eLA) { }
+        try { lbB.text = colorLabel(state.B, "目标色彩"); } catch (eLB) { }
 
         try { win.layout.layout(true); } catch (e7) { }
         try { win.update(); } catch (e8) { }
@@ -2106,6 +2146,21 @@
             setStatus("✔ 已复制", txt);
         } else {
             setError("E12", "系统剪贴板不可用。\n复制内容：" + txt);
+        }
+    }
+
+    // 复制某侧（"A" / "B"）取样颜色的 HEX 到剪贴板
+    function doCopyHex(which) {
+        var info = (which === "A") ? state.A : state.B;
+        var hex = hexOf(info);
+        if (!hex) {
+            setError("E03", "还没取到可用的颜色，无法复制 HEX。");
+            return;
+        }
+        if (setClipboard(hex)) {
+            setStatus("✔ 已复制 HEX", hex);
+        } else {
+            setError("E12", "系统剪贴板不可用。\n复制内容：" + hex);
         }
     }
 
