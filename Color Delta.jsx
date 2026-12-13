@@ -1,6 +1,6 @@
 ﻿/**
  * ============================================================
- *  Color Delta 0.7.0  |  Illustrator 色差取样 / 偏移面板
+ *  Color Delta 0.8.0  |  Illustrator 色差取样 / 偏移面板
  * ------------------------------------------------------------
  *  做什么
  *    两个对象的色差 Δ = 目标 − 源，原样叠加到其它对象上。
@@ -25,8 +25,8 @@
  *    (未放进上面目录时用 文件 > 脚本 > 其他脚本… 选择本文件)
  *
  *  变更
- *    0.7.0  取样数值框改「贴合高度」（高恰 5 行、文字垂直居中），色块预览相应缩到 45×45 保持等高协调；
- *           「交换」按钮符号改 ⇅；差值面板模式顺序改为 RGB → HSB → CMYK（HSB 与 RGB 对调）。
+ *    0.8.0  新增 Lab 色差模式（通道 L/a/b）；状态条去掉「状态」后的冒号；色块预览缩到 30×30（槽位不变、中心点不动）。
+ *    0.7.0  取样数值框贴合高度、色块缩到 45；交换符号 ⇅；模式顺序 RGB→HSB→CMYK。
  *    0.6.5  取样块改为带边框 panel；复制按钮垂直居中；通道数值等宽对齐（类似制表符）。
  *    0.6.0  取样区改为上下堆叠：每块 = 色块左边 + 数值区右边（分组更清晰），
  *           「取样」按钮置于色块下方，两块的「交换」按钮单独居中一行；
@@ -63,7 +63,7 @@
 
 (function () {
 
-    var VERSION = "0.7.0";
+    var VERSION = "0.8.0";
     var TITLE = "Color Delta v" + VERSION;
 
     /* =========================================================
@@ -220,7 +220,30 @@
         return [L, a, bb];
     }
 
-    function cmyk2rgbFallback(cmyk) {        var c = cmyk[0] / 100, m = cmyk[1] / 100, y = cmyk[2] / 100, k = cmyk[3] / 100;
+    // CIE Lab -> RGB（rgb2lab 的逆运算；sRGB、D65）。返回 0~255 整数数组。
+    function lab2rgb(lab) {
+        var L = lab[0], A = lab[1], B = lab[2];
+        var fy = (L + 16) / 116;
+        var fx = fy + A / 500;
+        var fz = fy - B / 200;
+        function finv(t) { var t3 = t * t * t; return (t3 > 0.008856) ? t3 : (t - 16 / 116) / 7.787; }
+        var X = finv(fx) * 0.95047;
+        var Y = finv(fy) * 1.00000;
+        var Z = finv(fz) * 1.08883;
+        // XYZ(D65) -> 线性 sRGB
+        var rl = X * 3.2406 + Y * (-1.5372) + Z * (-0.4986);
+        var gl = X * (-0.9689) + Y * 1.8758 + Z * 0.0415;
+        var bl = X * 0.0557 + Y * (-0.2040) + Z * 1.0570;
+        function gam(v) { return (v > 0.0031308) ? (1.055 * Math.pow(v, 1 / 2.4) - 0.055) : (12.92 * v); }
+        return [
+            clamp(Math.round(gam(rl) * 255), 0, 255),
+            clamp(Math.round(gam(gl) * 255), 0, 255),
+            clamp(Math.round(gam(bl) * 255), 0, 255)
+        ];
+    }
+
+    function cmyk2rgbFallback(cmyk) {
+        var c = cmyk[0] / 100, m = cmyk[1] / 100, y = cmyk[2] / 100, k = cmyk[3] / 100;
         return [(1 - c) * (1 - k) * 255, (1 - m) * (1 - k) * 255, (1 - y) * (1 - k) * 255];
     }
 
@@ -296,7 +319,7 @@
     function readColor(col) {
         var info = {
             ok: false, kind: "", nativeModel: "", assign: "RGB",
-            rgb: [0, 0, 0], cmyk: [0, 0, 0, 100], hsb: [0, 0, 0],
+            rgb: [0, 0, 0], cmyk: [0, 0, 0, 100], hsb: [0, 0, 0], lab: [0, 0, 0],
             isSpot: false, spotName: "", tint: 100
         };
         if (!col) { return info; }
@@ -356,6 +379,7 @@
         info.cmyk = [clamp(cmyk[0], 0, 100), clamp(cmyk[1], 0, 100),
                      clamp(cmyk[2], 0, 100), clamp(cmyk[3], 0, 100)];
         info.hsb = rgb2hsb(rgb);
+        info.lab = rgb2lab(rgb);
         info.ok = true;
 
         if (info.nativeModel === "CMYK") { info.assign = "CMYK"; }
@@ -615,6 +639,7 @@
         out[prefix + "rgb"] = numsToStr(info.rgb, 0);
         out[prefix + "cmyk"] = numsToStr(info.cmyk, 2);
         out[prefix + "hsb"] = numsToStr(info.hsb, 1);
+        out[prefix + "lab"] = numsToStr(info.lab, 1);
         out[prefix + "slot"] = info.slot || "fill";
         out[prefix + "spot"] = info.isSpot ? "1" : "0";
         out[prefix + "spotName"] = info.spotName || "";
@@ -665,6 +690,7 @@
                 rgb: refRgb,
                 cmyk: parseNums(p.rc, 4),
                 hsb: rgb2hsb(refRgb),
+                lab: rgb2lab(refRgb),
                 assign: (p.ra === "CMYK") ? "CMYK" : "RGB"
             };
 
@@ -677,6 +703,9 @@
             } else if (to === "HSB") {
                 var h2 = rgb2hsb(rgb2);
                 out = [wrap180(h2[0] - ref.hsb[0]), h2[1] - ref.hsb[1], h2[2] - ref.hsb[2]];
+            } else if (to === "LAB") {
+                var l2 = rgb2lab(rgb2);
+                out = [l2[0] - ref.lab[0], l2[1] - ref.lab[1], l2[2] - ref.lab[2]];
             } else {
                 out = [rgb2[0] - ref.rgb[0], rgb2[1] - ref.rgb[1], rgb2[2] - ref.rgb[2]];
             }
@@ -770,6 +799,12 @@
                 wrap360(info.hsb[0] + delta[0]),
                 clamp(info.hsb[1] + delta[1], 0, 100),
                 clamp(info.hsb[2] + delta[2], 0, 100)
+            ]);
+        } else if (m === "LAB") {
+            rgb2 = lab2rgb([
+                clamp(info.lab[0] + delta[0], 0, 100),
+                clamp(info.lab[1] + delta[1], -128, 127),
+                clamp(info.lab[2] + delta[2], -128, 127)
             ]);
         } else {
             rgb2 = toRgbInt([
@@ -989,17 +1024,22 @@
         if (m === "HSB") {
             return [wrap180(B.hsb[0] - A.hsb[0]), B.hsb[1] - A.hsb[1], B.hsb[2] - A.hsb[2]];
         }
+        if (m === "LAB") {
+            return [B.lab[0] - A.lab[0], B.lab[1] - A.lab[1], B.lab[2] - A.lab[2]];
+        }
         return [B.cmyk[0] - A.cmyk[0], B.cmyk[1] - A.cmyk[1],
                 B.cmyk[2] - A.cmyk[2], B.cmyk[3] - A.cmyk[3]];
     }
 
     // 把主引擎回传的键值对还原成面板里的源 / 目标信息对象
     function infoFrom(r, p) {
+        var rgb = parseNums(r[p + "rgb"], 3);
         return {
             ok: true,
-            rgb: parseNums(r[p + "rgb"], 3),
+            rgb: rgb,
             cmyk: parseNums(r[p + "cmyk"], 4),
             hsb: parseNums(r[p + "hsb"], 3),
+            lab: (r[p + "lab"] ? parseNums(r[p + "lab"], 3) : rgb2lab(rgb)),
             isSpot: r[p + "spot"] === "1",
             spotName: r[p + "spotName"] || "",
             tint: parseNum(r[p + "tint"], 100),
@@ -1019,7 +1059,7 @@
     g.__aiColorDeltaWin = null;
 
     var win, swA, swB, teA, teB, lbA, lbB;
-    var rbRGB, rbHSB, rbCMYK;
+    var rbRGB, rbHSB, rbCMYK, rbLAB;
     var chBox = null, curChk = [], curFlds = [], pendingMode = "", builtChMode = "";
     // 模式的唯一真相。AI 里的单选组不可靠（点一个不一定清掉别的），
     // 所以绝不从控件回读模式，只认这个变量；控件仅用于显示。
@@ -1028,7 +1068,7 @@
     var pendingDelta = null;   // 待回填的差值（模式换算结果 / 启动恢复 / 重置后的全零）
     // 每个模式缓存一份“算过 / 换过”的精确差值：HSB→RGB→HSB 时直接取回，
     // 不再反算一遍（输入框按显示位数取整，来回换算必然漂移）。手改数值即失效。
-    var deltaCache = { HSB: null, RGB: null, CMYK: null };
+    var deltaCache = { HSB: null, RGB: null, CMYK: null, LAB: null };
     var fullReset = false;     // 重置进行中：重建时跳过旧快照与偏好写入
 
     /* ---- 设置持久化：key 用 colordelta.preferences，避免和别的脚本抢 app.preferences ---- */
@@ -1036,7 +1076,7 @@
     var prefs = {
         mode: "", spot: 0,
         fill: true, stroke: true, path: true, text: true, group: true, expand: false,
-        hsb: [true, true, true], rgb: [true, true, true], cmyk: [true, true, true, true],
+        hsb: [true, true, true], rgb: [true, true, true], cmyk: [true, true, true, true], lab: [true, true, true],
         a: "", b: "",   // 源 / 目标色彩（含 RGB/CMYK/HSB、填充/描边、专色名、对象描述）
         d: ""           // 当前差值（4 个数值，含手改的）
     };
@@ -1073,7 +1113,7 @@
     function strToInfo(str) {
         if (!str) { return null; }
         var o = {
-            ok: true, rgb: [0, 0, 0], cmyk: [0, 0, 0, 0], hsb: [0, 0, 0],
+            ok: true, rgb: [0, 0, 0], cmyk: [0, 0, 0, 0], hsb: [0, 0, 0], lab: [0, 0, 0],
             slot: "fill", isSpot: false, spotName: "", tint: 100, itemDesc: ""
         };
         try {
@@ -1094,6 +1134,7 @@
             }
         } catch (e) { return null; }
         if (o.rgb.length !== 3 || o.hsb.length !== 3 || o.cmyk.length !== 4) { return null; }
+        o.lab = rgb2lab(o.rgb);
         return o;
     }
 
@@ -1109,10 +1150,11 @@
                 if (eq <= 0) { continue; }
                 var k = parts[i].substring(0, eq);
                 var v = parts[i].substring(eq + 1);
-                if (k === "mode" && (v === "HSB" || v === "RGB" || v === "CMYK")) { prefs.mode = v; }
+                if (k === "mode" && (v === "HSB" || v === "RGB" || v === "CMYK" || v === "LAB")) { prefs.mode = v; }
                 else if (k === "hsb") { prefs.hsb = bitsToMask(v, 3, true); }
                 else if (k === "rgb") { prefs.rgb = bitsToMask(v, 3, true); }
                 else if (k === "cmyk") { prefs.cmyk = bitsToMask(v, 4, true); }
+                else if (k === "lab") { prefs.lab = bitsToMask(v, 3, true); }
                 else if (k === "spot") { prefs.spot = clamp(parseInt(v, 10) || 0, 0, 2); }
                 else if (k === "fill") { prefs.fill = (v !== "0"); }
                 else if (k === "stroke") { prefs.stroke = (v !== "0"); }
@@ -1160,6 +1202,7 @@
             "hsb=" + maskToBits(chkVal.HSB),
             "rgb=" + maskToBits(chkVal.RGB),
             "cmyk=" + maskToBits(chkVal.CMYK),
+            "lab=" + maskToBits(chkVal.LAB),
             "spot=" + spotIdx,
             "fill=" + (fillOn ? "1" : "0"),
             "stroke=" + (strokeOn ? "1" : "0"),
@@ -1186,7 +1229,7 @@
 
     loadPrefs();
     // 每个模式各自记住勾选状态（RGB 的 B ≠ CMYK 的 Y，不能共用一份）
-    var chkVal = { HSB: prefs.hsb, RGB: prefs.rgb, CMYK: prefs.cmyk };
+    var chkVal = { HSB: prefs.hsb, RGB: prefs.rgb, CMYK: prefs.cmyk, LAB: prefs.lab };
 
     // 上次取样的颜色也恢复，Δ 随之算出（对象描述只是标签，对象不在了也不影响数值）
     if (prefs.a) { state.A = strToInfo(prefs.a); }
@@ -1209,8 +1252,9 @@
     var COLOR_LINE_H = 15;        // 数值框每行高度
     var COLOR_LINES = 5;          // HEX / RGB / HSB / CMYK / Lab
     var COLOR_BOX_H = COLOR_LINE_H * COLOR_LINES;   // = 75（贴合 5 行）
-    var SW_W = 45;                // 色块宽（「取样」按钮同宽，位于色块下方）
-    var SW_H = 45;                // 色块高（方形）
+    var SW_W = 45;                // 色块槽位宽（「取样」按钮同宽，位于色块下方）
+    var SW_H = 45;                // 色块槽位高（方形）
+    var SWATCH_VIS = 30;          // 可见色块边长（在槽位里居中，四周留 (45-30)/2=7.5）
     var SAMPLE_MARGIN = 6;        // 取样块外框（panel）内边距
     var COPY_W = 48;              // 取样信息框右侧「复制」按钮宽
     // 数值框宽：整块（含 panel 边框内边距）铺满 CONTENT_W
@@ -1223,16 +1267,18 @@
 
     function syncRadios(m) {
         curMode = m;
-        // 三个都显式赋值：即使单选组残留了多个 true，这一步也会清干净
+        // 全部显式赋值：即使单选组残留了多个 true，这一步也会清干净
         rbRGB.value = (m === "RGB");
         rbHSB.value = (m === "HSB");
         rbCMYK.value = (m === "CMYK");
+        rbLAB.value = (m === "LAB");
     }
 
     function fieldLabels() {
         var m = layoutMode();
         if (m === "RGB") { return ["R", "G", "B", ""]; }
         if (m === "HSB") { return ["H", "S", "B", ""]; }
+        if (m === "LAB") { return ["L", "a", "b", ""]; }
         return ["C", "M", "Y", "K"];
     }
 
@@ -1312,7 +1358,7 @@
         if (fullReset) {
             return {
                 mode: pendingMode || "RGB",
-                chk: { HSB: [true, true, true], RGB: [true, true, true], CMYK: [true, true, true, true] },
+                chk: { HSB: [true, true, true], RGB: [true, true, true], CMYK: [true, true, true, true], LAB: [true, true, true] },
                 f: ["0", "0", "0", "0"],
                 fill: true, stroke: true, spot: 0,
                 path: true, text: true, group: true, expand: false
@@ -1320,7 +1366,7 @@
         }
         var s = {
             mode: "RGB",
-            chk: { HSB: [true, true, true], RGB: [true, true, true], CMYK: [true, true, true, true] },
+            chk: { HSB: [true, true, true], RGB: [true, true, true], CMYK: [true, true, true, true], LAB: [true, true, true] },
             f: ["0", "0", "0", "0"],
             fill: true, stroke: true, spot: 0
         };
@@ -1622,13 +1668,17 @@
             var gr = sw.graphics;
             var sz = sw.size;
             if (!sz || sz[0] < 2 || sz[1] < 2) { return; }
+            // 色块预览缩小：在 45×45 的槽位里居中画 30×30（四周留 7.5，类似 HTML margin），中心点不变
+            var inset = sw.swatchInset || 0;
+            var w = sz[0] - 2 * inset, h = sz[1] - 2 * inset;
+            if (w < 2 || h < 2) { return; }
             var c = sw.swatchRGB;
             var br = gr.newBrush(gr.BrushType.SOLID_COLOR, [c[0] / 255, c[1] / 255, c[2] / 255, 1]);
             gr.newPath();
-            gr.rectPath(0, 0, sz[0], sz[1]);
+            gr.rectPath(inset, inset, w, h);
             gr.fillPath(br);
             var pen = gr.newPen(gr.PenType.SOLID_COLOR, [0.55, 0.55, 0.55, 1], 1);
-            gr.rectPath(0.5, 0.5, sz[0] - 1, sz[1] - 1);
+            gr.rectPath(inset + 0.5, inset + 0.5, w - 1, h - 1);
             gr.strokePath(pen);
         } catch (e) { }
     }
@@ -1639,6 +1689,7 @@
         p.minimumSize = [SW_W, SW_H];
         p.maximumSize = [SW_W, SW_H];
         p.swatchRGB = [255, 255, 255];
+        p.swatchInset = (SW_W - SWATCH_VIS) / 2;   // 可见色块缩到 SWATCH_VIS，中心点不动
         p.onDraw = function () { paintSwatch(this); };
         return p;
     }
@@ -1661,14 +1712,14 @@
         return te;
     }
 
-    // 状态条：一行「状态：」标签 + 只读文本。返回 { row, text }。
-    // 用 row 包住标签，重建状态条时整行替换，保证「状态：」始终在。
+    // 状态条：一行「状态」标签 + 只读文本。返回 { row, text }。
+    // 用 row 包住标签，重建状态条时整行替换，保证「状态」始终在。
     function makeStatusRow(parent, w, h) {
         var row = parent.add("group");
         row.orientation = "row";
         row.alignChildren = ["left", "center"];
         row.spacing = 4;
-        var lb = row.add("statictext", undefined, "状态：");
+        var lb = row.add("statictext", undefined, "状态");
         lb.preferredSize = [LABEL_W, h];
         var te = makeInfoText(row, w, h);
         return { row: row, text: te };
@@ -1833,10 +1884,11 @@
         rowMode.spacing = 6;
         var lblMode = rowMode.add("statictext", undefined, "模式：");
         lblMode.preferredSize = [LABEL_W, 20];
-        // 顺序：RGB → HSB → CMYK（0.7.0 起把 RGB 与 HSB 调换）
+        // 顺序：RGB → HSB → CMYK → LAB（0.7.0 起 RGB 在 HSB 前；0.8.0 新增 LAB）
         rbRGB = rowMode.add("radiobutton", undefined, "RGB");
         rbHSB = rowMode.add("radiobutton", undefined, "HSB");
         rbCMYK = rowMode.add("radiobutton", undefined, "CMYK");
+        rbLAB = rowMode.add("radiobutton", undefined, "Lab");
         // 建通道前先把模式定下来（来自快照 / 启动探测），避免建完再改
         syncRadios(pendingMode || "RGB");
 
@@ -1925,7 +1977,7 @@
         btnReset.preferredSize = [BTN_W, BTN_H];
         btnReset.helpTip = "清空取样、差值与全部设置，回到默认值（需二次确认）";
 
-        // 状态栏放最下面：一行「状态：」+ 只读文本（详情在悬停提示里）
+        // 状态栏放最下面：一行「状态」+ 只读文本（详情在悬停提示里）
         var stRow = makeStatusRow(win, CONTENT_W - LABEL_W - 4, 20);
         teStatusRow = stRow.row;
         teStatus = stRow.text;
@@ -1935,6 +1987,7 @@
         rbRGB.onClick = guard(function () { pickMode("RGB"); });
         rbHSB.onClick = guard(function () { pickMode("HSB"); });
         rbCMYK.onClick = guard(function () { pickMode("CMYK"); });
+        rbLAB.onClick = guard(function () { pickMode("LAB"); });
 
         btnRecalc.onClick = guard(function () {
             if (!layoutReady()) { return; }
@@ -1945,10 +1998,11 @@
             var dm = layoutMode();
             var dv = deltaOf(dm);
             fillDeltaFields(dv);
-            // 三个模式的精确差值一起缓存：切来切去都取同一组，点「计算」不会再变
+            // 各模式的精确差值一起缓存：切来切去都取同一组，点「计算」不会再变
             deltaCache.HSB = deltaOf("HSB");
             deltaCache.RGB = deltaOf("RGB");
             deltaCache.CMYK = deltaOf("CMYK");
+            deltaCache.LAB = deltaOf("LAB");
             refreshUI();
             savePrefs();
             setStatus("✔ 已计算", "Δ" + dm + " = " + numsToStr(dv, fieldDecimals()));
@@ -2052,11 +2106,12 @@
         deltaCache.HSB = null;
         deltaCache.RGB = null;
         deltaCache.CMYK = null;
+        deltaCache.LAB = null;
     }
 
-    // 只留下这次换算两端的模式，第三种模式的值已不再可靠
+    // 只留下这次换算两端的模式，其余模式的值已不再可靠
     function keepCacheFor(a, b) {
-        var keys = ["HSB", "RGB", "CMYK"];
+        var keys = ["HSB", "RGB", "CMYK", "LAB"];
         for (var i = 0; i < keys.length; i++) {
             if (keys[i] !== a && keys[i] !== b) { deltaCache[keys[i]] = null; }
         }
@@ -2294,6 +2349,7 @@
         chkVal.HSB = [true, true, true];
         chkVal.RGB = [true, true, true];
         chkVal.CMYK = [true, true, true, true];
+        chkVal.LAB = [true, true, true];
 
         prefs.fill = true; prefs.stroke = true;
         prefs.path = true; prefs.text = true; prefs.group = true;

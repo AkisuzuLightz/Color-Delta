@@ -1,6 +1,6 @@
 # ColorDelta · 技术规格与交接文档（SPEC）
 
-> 最后更新：2026-12-13　对应版本：**v0.7.0**　稳定留档：**v0.1.0**  
+> 最后更新：2026-12-13　对应版本：**v0.8.0**　稳定留档：**v0.1.0**  
 > 一句话：Illustrator 里取两个对象的色差 Δ，再把这个 Δ 原样叠加到其它对象上（填充 / 描边）。
 
 
@@ -13,10 +13,10 @@
 
 | 文件 | 版本 | 说明 |
 | --- | --- | --- |
-| `Color Delta.jsx` | **0.7.0** | 当前版本，装到 AI 的就是它 |
-| `README.md` | 0.7.0 | 用户文档：概念、三步上手、区域说明、场景、限制、安装、错误码、FAQ |
-| `CHANGELOG.md` | 0.7.0 | 版本历史：`dev-1.x` 开发版在前，其后 `0.1.0 → 0.7.0` 升序 |
-| `SPEC.md` | 0.7.0 | 本文档（技术规格 / 交接） |
+| `Color Delta.jsx` | **0.8.0** | 当前版本，装到 AI 的就是它 |
+| `README.md` | 0.8.0 | 用户文档：概念、三步上手、区域说明、场景、限制、安装、错误码、FAQ |
+| `CHANGELOG.md` | 0.8.0 | 版本历史：`dev-1.x` 开发版在前，其后 `0.1.0 → 0.8.0` 升序 |
+| `SPEC.md` | 0.8.0 | 本文档（技术规格 / 交接） |
 
 **历史版本（`versions/<版本号>/`）**
 
@@ -26,14 +26,24 @@
 | `versions/0.2.0/` | jsx + 说明 + SPEC | 代码整理、文档重写 |
 | `versions/0.3.0/` | jsx + 说明 + SPEC | 按钮去掉 Δ，定为稳定版 |
 | `versions/0.3.5/` | jsx + 说明 + SPEC | 状态条同高、取样颜色纳入持久化 |
+| `versions/0.5.3/` | jsx + 说明 + SPEC | 旧三件套命名（`ColorDelta.jsx` / `使用说明.html` / `SPEC.md`） |
+| `versions/0.7.0/` | jsx + README + SPEC + CHANGELOG | 取样贴合高度、色块 45、交换 ⇅、模式 RGB→HSB→CMYK |
 
-每个版本文件夹里的三个文件都**与当版根目录同名**（`ColorDelta.jsx` / `使用说明.html` / `SPEC.md`），版本号由文件夹承担；文件内部的 `VERSION` 与文件夹一致，可互相校验。
-中间版本（0.2.1~0.3.4、0.3.6~0.5.2）未单独留档，改动内容见 `CHANGELOG.md` 与 §9 踩坑记录（每条都有真因与结论）。
+每个版本文件夹里的文件都**与当版根目录同名**；版本号由文件夹承担，文件内部的 `VERSION` 与文件夹一致，可互相校验。早期版本（≤0.5.3）用旧三件套名（`ColorDelta.jsx` / `使用说明.html` / `SPEC.md`），0.6 起文档改为 `README.md` + `CHANGELOG.md`。
+中间版本（0.2.1~0.3.4、0.3.6~0.5.2、0.6.x）未单独留档，改动内容见 `CHANGELOG.md` 与 §9 踩坑记录（每条都有真因与结论）。
 
 开发期的 `v1.0~v1.18`（`dev-` 前缀）未单独保留，`versions/0.1.0/` 是唯一对应 v1.4 的快照；要追溯 1.5~1.18 的具体改法，看 `CHANGELOG.md` 与 §9（每条都写了真因与结论）。
-新增历史版本时：在当前版本定稿后，把三件套复制进 `versions/<版本号>/` 并按上面的命名归位。
 
 **版本策略**：`0.x` 阶段对外用 0.1.0 / 0.2.x；内部迭代号（1.0~1.18）只在开发期用于给自己定位回归点，不进对外文档。
+
+### 1.1 存档工作流（重要）
+
+> **用户说「存档」时，一律指：把当前版本的文件复制一份到 `versions/<版本号>/`。** 这是既定工作流的一部分。
+
+- 存档内容 = 当版的交付物（现为 `Color Delta.jsx` / `README.md` / `SPEC.md` / `CHANGELOG.md` 四件），**文件名与根目录同名**。
+- 存档对象是**已定稿/已提交**的版本：若工作区还有未完成改动，必须从**已提交状态导出**（如 `git archive <commit> -- <files> | tar -x -C versions/<ver>`），**绝不能**把半成品复制进去。
+- 版本号由文件夹承担；文件内部 `VERSION` 须与文件夹一致，可互相校验。
+- `versions/` 已被 `.gitignore` 忽略——存档是**本地留档**，不进入 git 版本库。
 
 ---
 
@@ -116,7 +126,7 @@ mode=CMYK  d=0,10,-10,0  fill=1  stroke=0  spot=2  tp=111  ex=0  ch=1,1,1,0
 
 | key             | 取值                     | 含义                                 |
 | --------------- | ---------------------- | ---------------------------------- |
-| `mode`          | `RGB` / `HSB` / `CMYK` | 用哪套通道描述 Δ                          |
+| `mode`          | `RGB` / `HSB` / `CMYK` / `LAB` | 用哪套通道描述 Δ                          |
 | `d`             | 3 或 4 个数（可负、两位小数）      | 差值 Δ；未勾选的通道已被面板置 0，引擎还会按 `ch` 再清一次 |
 | `fill` `stroke` | `0` / `1`              | 是否处理填充 / 描边                        |
 | `spot`          | `0` / `1` / `2`        | 跳过专色 / 转印刷色（仅所选对象）/ 改专色色板（全文档）     |
@@ -133,7 +143,7 @@ from=HSB  to=RGB  d=-5.65,0,0  rr=0,102,255  rc=100,60,0,0  ra=RGB
 → status=ok  d=0,24,0
 ```
 
-以参考色（`rr` / `rc` / `ra`，优先目标色）为基准：先按 `from` 的 Δ 偏移，再换算到 `to` 空间取差。用于「切模式时保持同一个色差」。`
+以参考色（`rr` / `rc` / `ra`，优先目标色）为基准：先按 `from` 的 Δ 偏移，再换算到 `to` 空间取差。用于「切模式时保持同一个色差」。`from` / `to` 支持 `RGB` / `HSB` / `CMYK` / `LAB`。
 
 ### 5.2 主引擎 → 面板
 
@@ -150,7 +160,7 @@ status=err  msg=画布上没有选中要改色的对象
 
 `sample` 成功返回 `status=ok`、`sel=N`，以及 `A` / `B` 前缀的一组：
 
-`Argb=255,204,0` `Acmyk=0,20,100,0` `Ahsb=48.0,100.0,100.0` `Aslot=fill` `Aspot=0/1` `AspotName=` `Atint=100` `Adesc=矩形`。
+`Argb=255,204,0` `Acmyk=0,20,100,0` `Ahsb=48.0,100.0,100.0` `Alab=53.6,0.0,-0.0` `Aslot=fill` `Aspot=0/1` `AspotName=` `Atint=100` `Adesc=矩形`。
 
 > 注意：`status` 本身**不带 `=`**，所以 `parseResult` 把它当第 0 段；其余键值必须含 `=`。
 
@@ -162,7 +172,7 @@ status=err  msg=画布上没有选中要改色的对象
 2. 原生 `RGBColor` → 写 RGB；
 3. 灰度 / LAB / 专色定义 → 回落到文档模式（`docIsCMYK()`）。
 
-这条规则保证 CMYK 稿里不会突然出现 RGB 色块。
+这条规则保证 CMYK 稿里不会突然出现 RGB 色块。**注意**：`LAB` 只是「描述 Δ 的通道空间」，不是写入模型——在 Lab 模式应用时仍换算回 rgb，再按上面 `assign` 决定写 CMYK 还是 RGB（原生 LAB 稿对象也按文档模式写，见第 3 条）。
 
 ---
 
@@ -178,12 +188,12 @@ status=err  msg=画布上没有选中要改色的对象
 - **取样不改 Δ**：`doSample` / `doSwap` 只更新 A/B 与色块，绝不碰输入框。
 - **计算**（`btnRecalc` → `deltaOf(mode)`）是唯一的自动来源；其余都靠手输。
 - **切模式**按「框内数值」换算（`AICD.convertDelta`），不回头用 A/B 重算；参考色优先目标色，其次源色，都没有用中性灰。这样手改过的差值切模式后仍然保留其"物理含义"。
-- **每模式缓存（0.4.1）**：`deltaCache = { HSB, RGB, CMYK }` 各存一份精确差值。`计算` 时用 `deltaOf()` 把三个模式一次算全并缓存；切模式时**先查缓存**，命中就直接取回，不再反算。原因：输入框按显示位数取整（RGB 0 位、其它 1 位），HSB→RGB→HSB 往返必然漂移，再点「计算」就会“变了”。手改任一输入框（`onChange` → `fieldEdited`）即清空缓存，之后切换走真实换算。换算成功时缓存两端的值（`keepCacheFor` 把第三种模式置空）。
+- **每模式缓存（0.4.1 / 0.8.0）**：`deltaCache = { HSB, RGB, CMYK, LAB }` 各存一份精确差值。`计算` 时用 `deltaOf()` 把各模式一次算全并缓存；切模式时**先查缓存**，命中就直接取回，不再反算。原因：输入框按显示位数取整（RGB 0 位、其它 1 位），HSB→RGB→HSB 往返必然漂移，再点「计算」就会“变了”。手改任一输入框（`onChange` → `fieldEdited`）即清空缓存，之后切换走真实换算。换算成功时缓存两端的值（`keepCacheFor` 把其它模式置空）。
 - **持久化**的是框内数值（`prefs.d`），启动原样回填。
 
 - HSB 的色相差走最短路径：`wrap180(B.h − A.h)`，范围 ±180°。
 - 通道掩码在引擎里二次生效：`if (!mask[i]) delta[i] = 0;`（面板已置 0，这里是防手改参数串）。
-- RGB 值域 0~~255、HSB 的 S/B 与 CMYK 0~~100。
+- 值域：RGB 0~~255、HSB 的 S/B 与 CMYK 0~~100、**Lab 的 L 0~~100、a/b −128~~127**（a/b 可为负，Δ 也按线性加减）。
 
 ### 6.2 换算路径（精度取舍）
 
@@ -192,6 +202,7 @@ status=err  msg=画布上没有选中要改色的对象
 | CMYK 文档 + CMYK 差值    | 原值相加减，零换算                               | 最准                      |
 | RGB ↔ HSB            | 自带公式（`rgb2hsb` / `hsb2rgb`）             | 数学无损（2 万次随机往返，最大通道误差 0） |
 | RGB ↔ CMYK、LAB → RGB | `app.convertSampleColor(...)`（跟随文档 ICC） | 与拾色器一致；取不到时退回简化公式       |
+| RGB ↔ Lab（0.8.0）      | 自带公式（`rgb2lab` / `lab2rgb`，sRGB↔XYZ↔Lab、D65） | 往返误差 ≤2/255（近似，Lab 仅描述 Δ 空间） |
 | 灰度                   | `gray2rgb`：`255 × (1 − gray/100)`       | —                       |
 
 `conv()` 返回 `null` 表示引擎不可用（未取到数组 / 抛异常），调用方自动走 fallback。
@@ -262,8 +273,8 @@ TextFrame / TextPath:
          │ [取样]                                  │
          └─────────────────────────────────────────┘
 
-[差值]                  模式：○RGB ○HSB ○CMYK                  ← 顺序固定 RGB→HSB→CMYK
-                         通道：[√]H[ 0 ] [√]S[ 0 ] [√]B[ 0 ]      ← RGB/HSB：3 个一行
+[差值]                  模式：○RGB ○HSB ○CMYK ○Lab           ← 顺序固定 RGB→HSB→CMYK→LAB
+                         通道：[√]L[ 0 ] [√]a[ 0 ] [√]b[ 0 ]      ← RGB/HSB/LAB：3 个一行
                               [√]C[ 0 ] [√]M[ 0 ]              ← CMYK：2 + 2 两行（第二行用等宽空标签对齐）
                               [√]Y[ 0 ] [√]K[ 0 ]
                          计算(2) / 复制(1)
@@ -274,12 +285,12 @@ TextFrame / TextPath:
                          专色：[跳过 / 转印刷色（仅所选对象）/ 偏移专色本身（全文档）]
                          应用(2) / 重置(1)
 
-（状态条：一行「状态：」标签 + 只读文本，位于窗口最底部；详情在悬停提示里）
+（状态条：一行「状态」标签 + 只读文本，位于窗口最底部；详情在悬停提示里）
 ```
 
-**取样区布局（0.6.0 / 0.7.0）**：源 / 目标**上下堆叠**，每块是一个**带边框的 `panel`**（`makeSampleBlock()` 生成，`SAMPLE_MARGIN=6` 内边距，**panel 标题即「源色彩」/「目标色彩」**），内部一行：`[左列: 色块 + 「取样」按钮 | 右列: 数值框 + 复制按钮]`，`body.alignChildren=["left","center"]` 两列等高垂直居中。色块 `45×45`；数值框宽 `INFO_TXT_W = CONTENT_W − 2*SAMPLE_MARGIN − SW_W − 8 − COPY_W − 4 = 215`、高 `COLOR_BOX_H = COLOR_LINE_H(15) × COLOR_LINES(5) = 75`（**贴合高度法**：高恰为 5 行，文字即垂直居中）；复制按钮宽 `COPY_W=48`，在文本框右侧**垂直居中**。左列「色块 45 + 间距 4 + 取样按钮 26 = 75」与数值框等高。两块之间居中一行「⇅ 交换」。引用 `swA/teA`（B 同）在 `buildContent()` 内绑定。
+**取样区布局（0.6.0 / 0.7.0 / 0.8.0）**：源 / 目标**上下堆叠**，每块是一个**带边框的 `panel`**（`makeSampleBlock()` 生成，`SAMPLE_MARGIN=6` 内边距，**panel 标题即「源色彩」/「目标色彩」**），内部一行：`[左列: 色块 + 「取样」按钮 | 右列: 数值框 + 复制按钮]`，`body.alignChildren=["left","center"]` 两列等高垂直居中。色块**槽位 45×45**、**可见色块缩到 30×30**（`SWATCH_VIS=30`，在槽位里居中、四周 7.5，中心点不变）；数值框宽 `INFO_TXT_W = CONTENT_W − 2*SAMPLE_MARGIN − SW_W − 8 − COPY_W − 4 = 215`、高 `COLOR_BOX_H = COLOR_LINE_H(15) × COLOR_LINES(5) = 75`（**贴合高度法**：高恰为 5 行，文字即垂直居中）；复制按钮宽 `COPY_W=48`，在文本框右侧**垂直居中**。左列「色块槽位 45 + 间距 4 + 取样按钮 26 = 75」与数值框等高。两块之间居中一行「⇅ 交换」。引用 `swA/teA`（B 同）在 `buildContent()` 内绑定。
 
-默认：模式 = 文档模式（RGB 文档用 RGB，CMYK 文档用 CMYK）；通道全勾；外观（填充+描边）全勾；对象全勾；展开关闭；专色跳过。
+默认：模式 = 文档模式（RGB 文档用 RGB，CMYK 文档用 CMYK；LAB 不参与默认探测）；通道全勾；外观（填充+描边）全勾；对象全勾；展开关闭；专色跳过。
 
 **命名约定（0.2.1 起）**：面板标题只用「取样 / 差值 / 应用」，不带序号、不带副标题；面板内**不放提示行**，所有引导集中在状态条（打开时 ①②③，每次操作后给下一步）。对外一律称「源色彩 / 目标色彩」，内部变量仍是 `state.A` / `state.B`（A = 源，B = 目标）。
 
@@ -362,7 +373,7 @@ TextFrame / TextPath:
 
 | 键 | 内容 | 变化来源 |
 | --- | --- | --- |
-| `mode` | HSB / RGB / CMYK | 切模式、重置 |
+| `mode` | HSB / RGB / CMYK / LAB | 切模式、重置 |
 | `hsb` `rgb` `cmyk` | 各模式通道勾选位串（`101`） | 勾/取消通道 |
 | `spot` | 0 跳过 / 1 转印刷色 / 2 改专色定义 | 专色下拉 |
 | `fill` `stroke` | 填充、描边 | 勾选框 |
@@ -527,7 +538,7 @@ M.AICD.apply(encodeURIComponent('mode=CMYK\td=0,5,0,0\tfill=1\tstroke=0\tspot=0\
 
 ## 11. 版本历史
 
-已拆分到 **[`CHANGELOG.md`](CHANGELOG.md)**：按时间顺序，开发版 `dev-1.0 ~ dev-1.18` 在前（`dev-` 前缀表内部迭代号），其后对外版本 `0.1.0 → 0.7.0` 升序。各版本的踩坑真因见 §9。
+已拆分到 **[`CHANGELOG.md`](CHANGELOG.md)**：按时间顺序，开发版 `dev-1.0 ~ dev-1.18` 在前（`dev-` 前缀表内部迭代号），其后对外版本 `0.1.0 → 0.8.0` 升序。各版本的踩坑真因见 §9。
 
 ---
 
@@ -540,14 +551,16 @@ M.AICD.apply(encodeURIComponent('mode=CMYK\td=0,5,0,0\tfill=1\tstroke=0\tspot=0\
 3. `doApply` 的 `params` 增加键（例如 `op=1`）；
 4. 引擎 `AICD.apply` 里解析，并在 `collectTargets` 的过滤段判断（注意 `opacity` 在 `Transparency` 属性上，组对象需递归）。
 
-### 12.2 新增一个色差模型
+### 12.2 新增一个色差模型（0.8.0 的 Lab 即按此落地）
 
-1. 节 1 加换算函数（ES3 写法）；
-2. `readColor` 补 `info.<新模型>`；
-3. `mergeInfo` 加键、`infoFrom` 读回；
-4. `recomputeDelta` 加分支；
-5. `fieldLabels` / `fieldDecimals` / `used` 数量（3 或 4）要跟着改；
-6. `computeTarget` 加分支，并确保写回仍遵循 `assign`。
+1. 节 1 加换算函数（ES3 写法；Lab 用 `rgb2lab` / `lab2rgb`）；
+2. `readColor` 补 `info.<新模型>`，`infoFrom` / `strToInfo` 也要能回填；
+3. `mergeInfo` 加键、`infoFrom` 读回（Lab 键为 `lab`，`numsToStr(...,1)`）；
+4. `deltaOf` 加分支（Lab：`B.lab − A.lab`）；
+5. `fieldLabels` / `fieldDecimals` 跟着改（Lab → `["L","a","b",""]`，1 位小数，3 通道）；
+6. `computeTarget` 加分支（Lab：L/a/b 各加 Δ、clamp 后 `lab2rgb`），写回仍遵循 `assign`；
+7. **缓存与持久化**：`deltaCache` 加键（`计算` 时一并缓存）、`clearDeltaCache` / `keepCacheFor` 的 keys 加新键；`chkVal` / `prefs` 加该模式掩码、`loadPrefs` / `prefsString` 增对应键（Lab 为 `lab=位串`）、`loadPrefs` 的 mode 白名单加 `LAB`；`snapshotUI` 默认 chk、`doReset` 的 `chkVal` 复位都要补；
+8. 面板加单选框（`rbLAB`）、`syncRadios` 显式赋值、`buildContent` 里 `onClick=pickMode("LAB")`；`AICD.convertDelta` 的 `from/to` 与 `ref` 加该空间（`ref.lab = rgb2lab(rr)`）。
 
 ### 12.3 换掉剪贴板实现
 
