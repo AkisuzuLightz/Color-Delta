@@ -1,6 +1,6 @@
 # ColorDelta · 技术规格与交接文档（SPEC）
 
-> 最后更新：2026-12-13　对应版本：**v0.9.2**　稳定留档：**v0.1.0**  
+> 最后更新：2026-12-13　对应版本：**v0.9.3**　稳定留档：**v0.1.0**  
 > 一句话：Illustrator 里取两个对象的色差 Δ，再把这个 Δ 原样叠加到其它对象上（填充 / 描边）。
 
 
@@ -13,10 +13,10 @@
 
 | 文件 | 版本 | 说明 |
 | --- | --- | --- |
-| `Color Delta.jsx` | **0.9.2** | 当前版本，装到 AI 的就是它 |
-| `README.md` | 0.9.2 | 用户文档：概念、三步上手、区域说明、场景、限制、安装、错误码、FAQ |
-| `CHANGELOG.md` | 0.9.2 | 版本历史：`dev-1.x` 开发版在前，其后 `0.1.0 → 0.9.2` 升序 |
-| `SPEC.md` | 0.9.2 | 本文档（技术规格 / 交接） |
+| `Color Delta.jsx` | **0.9.3** | 当前版本，装到 AI 的就是它 |
+| `README.md` | 0.9.3 | 用户文档：概念、三步上手、区域说明、场景、限制、安装、错误码、FAQ |
+| `CHANGELOG.md` | 0.9.3 | 版本历史：`dev-1.x` 开发版在前，其后 `0.1.0 → 0.9.3` 升序 |
+| `SPEC.md` | 0.9.3 | 本文档（技术规格 / 交接） |
 
 **历史版本（`versions/<版本号>/`）**
 
@@ -100,7 +100,7 @@
 | 节 | 内容      | 关键函数                                                                                                                                                                                                                                       |
 | - | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 0 | 基础工具    | `clamp` `fm` `round1` `parseNum(s)` `parseNums(s,n)` `numsToStr` `wrap360` `wrap180` `pack` `parseParams`                                                                                                                                  |
-| 1 | 色彩换算    | `rgb2hsb` `hsb2rgb` `rgb2hex` `rgb2lab` `cmyk2rgbFallback` `rgb2cmykFallback` `conv` `rgb2cmyk` `cmyk2rgb` `gray2rgb`                                                                                                                                          |
+| 1 | 色彩换算    | `rgb2hsb` `hsb2rgb` `rgb2hex` `rgb2lab`(→ICC/回退) `lab2rgb`(→ICC/回退) `rgb2labFallback` `lab2rgbFallback` `cmyk2rgbFallback` `rgb2cmykFallback` `conv` `rgb2cmyk` `cmyk2rgb` `gray2rgb` |
 | 2 | 读取颜色    | `readColor(col)` → `{ok,kind,nativeModel,assign,rgb,cmyk,hsb,isSpot,spotName,tint}`                                                                                                                                                        |
 | 3 | DOM 读写  | `itemTypeName` `gatherPlugins` `expandPlugins` `typeSummary` `getColor` `setColor` `collectTargets` `describeItem` `candidateSlots` `sampleFrom`                                                                                           |
 | 4 | 主引擎 API | `$.global.AIColorDelta.{ping,sample,apply}` + `mergeInfo` `buildColor` `computeTarget` `offsetSpotDefinition`                                                                                                                              |
@@ -203,7 +203,7 @@ status=err  msg=画布上没有选中要改色的对象
 | CMYK 文档 + CMYK 差值    | 原值相加减，零换算                               | 最准                      |
 | RGB ↔ HSB            | 自带公式（`rgb2hsb` / `hsb2rgb`）             | 数学无损（2 万次随机往返，最大通道误差 0） |
 | RGB ↔ CMYK、LAB → RGB | `app.convertSampleColor(...)`（跟随文档 ICC） | 与拾色器一致；取不到时退回简化公式       |
-| RGB ↔ Lab（0.8.0）      | 自带公式（`rgb2lab` / `lab2rgb`，sRGB↔XYZ↔Lab、D65） | 往返误差 ≤2/255（近似，Lab 仅描述 Δ 空间） |
+| RGB ↔ Lab（0.8.0 / 0.9.3） | **优先 `app.convertSampleColor(...)`（LAB，跟随文档 ICC）；取不到再回退自写公式** `rgb2labFallback`/`lab2rgbFallback`（sRGB↔XYZ↔Lab、D65） | ICC 路径更准；回退路径往返误差 ≤2/255。Lab 仍受目标色域裁剪 |
 | 灰度                   | `gray2rgb`：`255 × (1 − gray/100)`       | —                       |
 
 `conv()` 返回 `null` 表示引擎不可用（未取到数组 / 抛异常），调用方自动走 fallback。
@@ -417,7 +417,7 @@ TextFrame / TextPath:
 差值行 = 计算(135) + 填充(`FILL_W`) + 复制(45)；应用行 = 应用(135) + 填充 + 重置(45)。
 **复制 / 重置 靠最右**：行内用空 `statictext` 填充 `FILL_W = CONTENT_W − 135 − 45 − 2*BTN_GAP = 132`，把右侧小按钮顶到最右边。
 
-**取样数值框**：固定五行，第一行 `HEX #RRGGBB`，其后 `RGB` / `HSB` / `CMYK` / `Lab`；宽 `INFO_TXT_W=218`、高 `COLOR_BOX_H = COLOR_LINE_H(15) × 5 = 75`（**贴合高度法**，文字在框内垂直居中，`makeInfoText(row, INFO_TXT_W, COLOR_BOX_H)`）。文本框用**等宽字体**（`ScriptUI.newFont("Courier New"...)`，失败忽略），`colorText()` 用 `padLeft/padRight` 把标签补到 5 列、各通道数值补到 `CW=5` 列右对齐，使各模式数值竖向对齐（类似制表符）。HEX 由 `rgb2hex()`（大写）；Lab 由 `rgb2lab()`（sRGB→XYZ→CIE Lab、D65，纯显示参考、不参与运算）。标题来自 panel 自身。右侧「复制」按钮（宽 = `SW_W`=45）复制**数值框全部内容**（读 `teA/teB.text` → `setClipboard`，失败回退状态条，`doCopySample`）。
+**取样数值框**：固定五行，第一行 `HEX #RRGGBB`，其后 `RGB` / `HSB` / `CMYK` / `Lab`；宽 `INFO_TXT_W=218`、高 `COLOR_BOX_H = COLOR_LINE_H(15) × 5 = 75`（**贴合高度法**，文字在框内垂直居中，`makeInfoText(row, INFO_TXT_W, COLOR_BOX_H)`）。文本框用**等宽字体**（`ScriptUI.newFont("Courier New"...)`，失败忽略），`colorText()` 用 `padLeft/padRight` 把标签补到 5 列、各通道数值补到 `CW=5` 列右对齐，使各模式数值竖向对齐（类似制表符）。HEX 由 `rgb2hex()`（大写）；Lab 由 `rgb2lab()`（0.9.3 起优先走 `app.convertSampleColor` 的 LAB/ICC，取不到回退自写公式）。标题来自 panel 自身。右侧「复制」按钮（宽 = `SW_W`=45）复制**数值框全部内容**（读 `teA/teB.text` → `setClipboard`，失败回退状态条，`doCopySample`）。
 **色板色不显示色名**（0.4.2）：专色只写「（专色）」或「（专色 50%）」，不再带 PANTONE 名。
 
 - 所有按钮高 `BTN_H = 26`。取样/复制/重置 = 小号 `SW_W=45`；交换/计算/应用 = 中号 `BTN_W=135`。
@@ -545,7 +545,7 @@ M.AICD.apply(encodeURIComponent('mode=CMYK\td=0,5,0,0\tfill=1\tstroke=0\tspot=0\
 
 ## 11. 版本历史
 
-已拆分到 **[`CHANGELOG.md`](CHANGELOG.md)**：按时间顺序，开发版 `dev-1.0 ~ dev-1.18` 在前（`dev-` 前缀表内部迭代号），其后对外版本 `0.1.0 → 0.9.2` 升序。各版本的踩坑真因见 §9。
+已拆分到 **[`CHANGELOG.md`](CHANGELOG.md)**：按时间顺序，开发版 `dev-1.0 ~ dev-1.18` 在前（`dev-` 前缀表内部迭代号），其后对外版本 `0.1.0 → 0.9.3` 升序。各版本的踩坑真因见 §9。
 
 ---
 

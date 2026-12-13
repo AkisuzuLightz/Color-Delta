@@ -1,6 +1,6 @@
 ﻿/**
  * ============================================================
- *  Color Delta 0.9.2  |  Illustrator 色差取样 / 偏移面板
+ *  Color Delta 0.9.3  |  Illustrator 色差取样 / 偏移面板
  * ------------------------------------------------------------
  *  做什么
  *    两个对象的色差 Δ = 目标 − 源，原样叠加到其它对象上。
@@ -25,9 +25,9 @@
  *    (未放进上面目录时用 文件 > 脚本 > 其他脚本… 选择本文件)
  *
  *  变更
- *    0.9.2  修复「交换后预览色块不更新」（自绘色块只在重建时重绘；恢复 deferRebuild，bug 源自 0.3.11 去掉重建）；
- *           状态条横向撑满（宽 = CONTENT_W + 2*PANEL_MARGIN）。
- *    0.9.1  「复制」输出所有模式差值；取消 ΔE 勾选框；勾选仅影响应用。
+ *    0.9.3  Lab 换算改走 app.convertSampleColor（跟随文档 ICC，更准），取不到再回退自写公式；
+ *           rgb2lab/lab2rgb 拆出 Fallback 版。降低 Lab 往返误差。
+ *    0.9.2  修复交换后预览色块不更新；状态条撑满。
  *    0.6.5  取样块改为带边框 panel；复制按钮垂直居中；通道数值等宽对齐（类似制表符）。
  *    0.6.0  取样区改为上下堆叠：每块 = 色块左边 + 数值区右边（分组更清晰），
  *           「取样」按钮置于色块下方，两块的「交换」按钮单独居中一行；
@@ -64,7 +64,7 @@
 
 (function () {
 
-    var VERSION = "0.9.2";
+    var VERSION = "0.9.3";
     var TITLE = "Color Delta v" + VERSION;
 
     /* =========================================================
@@ -203,8 +203,17 @@
         return out;
     }
 
-    // RGB(0~255) -> CIE Lab（sRGB、D65 白点）。纯近似，仅供面板显示参考，不参与任何运算。
+    // RGB(0~255) -> CIE Lab。优先用 AI 的 app.convertSampleColor（跟随文档 ICC，更准）；
+    // 面板上下文/引擎不可用时退回自写近似公式（sRGB、D65）。
     function rgb2lab(rgb) {
+        if (!rgb) { return [0, 0, 0]; }
+        var out = conv(SPACE_RGB, [rgb[0], rgb[1], rgb[2]], SPACE_LAB);
+        if (out && out.length >= 3) { return [out[0], out[1], out[2]]; }
+        return rgb2labFallback(rgb);
+    }
+
+    // 自写近似：RGB(0~255) -> CIE Lab（sRGB、D65）。仅作回退/面板显示。
+    function rgb2labFallback(rgb) {
         var r = rgb[0] / 255, g = rgb[1] / 255, b = rgb[2] / 255;
         r = (r > 0.04045) ? Math.pow((r + 0.055) / 1.055, 2.4) : (r / 12.92);
         g = (g > 0.04045) ? Math.pow((g + 0.055) / 1.055, 2.4) : (g / 12.92);
@@ -221,8 +230,15 @@
         return [L, a, bb];
     }
 
-    // CIE Lab -> RGB（rgb2lab 的逆运算；sRGB、D65）。返回 0~255 整数数组。
+    // CIE Lab -> RGB(0~255)。优先 app.convertSampleColor（ICC）；不可用则回退自写近似公式。
     function lab2rgb(lab) {
+        var out = conv(SPACE_LAB, [lab[0], lab[1], lab[2]], SPACE_RGB);
+        if (out && out.length >= 3) { return toRgbInt([out[0], out[1], out[2]]); }
+        return lab2rgbFallback(lab);
+    }
+
+    // 自写近似：CIE Lab -> RGB（rgb2labFallback 的逆运算；sRGB、D65）。返回 0~255 整数数组。
+    function lab2rgbFallback(lab) {
         var L = lab[0], A = lab[1], B = lab[2];
         var fy = (L + 16) / 116;
         var fx = fy + A / 500;
