@@ -1,6 +1,6 @@
 # ColorDelta · 技术规格与交接文档（SPEC）
 
-> 最后更新：2026-12-12　对应版本：**v0.5.3**　稳定留档：**v0.1.0**  
+> 最后更新：2026-12-13　对应版本：**v0.6.2**　稳定留档：**v0.1.0**  
 > 一句话：Illustrator 里取两个对象的色差 Δ，再把这个 Δ 原样叠加到其它对象上（填充 / 描边）。
 
 
@@ -13,9 +13,10 @@
 
 | 文件 | 版本 | 说明 |
 | --- | --- | --- |
-| `ColorDelta.jsx` | **0.5.3** | 当前版本，装到 AI 的就是它 |
-| `使用说明.html` | 0.5.3 | 用户文档：线框图、场景、限制、FAQ |
-| `SPEC.md` | 0.5.3 | 本文档（技术规格 / 交接） |
+| `Color Delta.jsx` | **0.6.2** | 当前版本，装到 AI 的就是它 |
+| `README.md` | 0.6.2 | 用户文档：概念、三步上手、区域说明、场景、限制、安装、错误码、FAQ |
+| `CHANGELOG.md` | 0.6.2 | 版本历史：`dev-1.x` 开发版在前，其后 `0.1.0 → 0.6.2` 升序 |
+| `SPEC.md` | 0.6.2 | 本文档（技术规格 / 交接） |
 
 **历史版本（`versions/<版本号>/`）**
 
@@ -27,9 +28,9 @@
 | `versions/0.3.5/` | jsx + 说明 + SPEC | 状态条同高、取样颜色纳入持久化 |
 
 每个版本文件夹里的三个文件都**与当版根目录同名**（`ColorDelta.jsx` / `使用说明.html` / `SPEC.md`），版本号由文件夹承担；文件内部的 `VERSION` 与文件夹一致，可互相校验。
-中间版本（0.2.1~0.3.4、0.3.6~0.5.2）未单独留档，改动内容见 §11 版本历史与 §9 踩坑记录（每条都有真因与结论）。
+中间版本（0.2.1~0.3.4、0.3.6~0.5.2）未单独留档，改动内容见 `CHANGELOG.md` 与 §9 踩坑记录（每条都有真因与结论）。
 
-开发期的 `v1.0~v1.18` 未单独保留，`versions/0.1.0/` 是唯一对应 v1.4 的快照；要追溯 1.5~1.18 的具体改法，看 §11 与 §9（每条都写了真因与结论）。
+开发期的 `v1.0~v1.18`（`dev-` 前缀）未单独保留，`versions/0.1.0/` 是唯一对应 v1.4 的快照；要追溯 1.5~1.18 的具体改法，看 `CHANGELOG.md` 与 §9（每条都写了真因与结论）。
 新增历史版本时：在当前版本定稿后，把三件套复制进 `versions/<版本号>/` 并按上面的命名归位。
 
 **版本策略**：`0.x` 阶段对外用 0.1.0 / 0.2.x；内部迭代号（1.0~1.18）只在开发期用于给自己定位回归点，不进对外文档。
@@ -68,12 +69,12 @@
 
 - ScriptUI `palette` 窗口**不能访问文档**。在任何按钮回调里读 `app.activeDocument` 会抛 `there is no document`，即使画布上明明选中了对象。
 - 这是 Adobe 论坛 2010 / 2014 / 2021 反复出现、至今未修的限制；官方给的唯一解法就是 BridgeTalk（或改成 dialog，但 dialog 模态，无法边选边操作）。
-- **反面教训**：曾试过“直连优先”（v1.6）：用 `app.documents.length >= 0` 探测到“能列文档”就认为可直连，结果真正取 `doc.selection` 时照样抛错，且错误被吞成“没有选中对象”。**“能列文档” ≠ “能读写文档”**，不要再用这个探测。
+- **别用「能列文档」探测可直连**：`app.documents.length >= 0` 只能证明能列文档，真正取 `doc.selection` 照样抛错（详见 §9.4-1）。
 
 ### 3.2 为什么每次操作后面板要重建
 
 - 面板的更新代码跑在 **BridgeTalk 的回调**里，不在 AI 的 UI 事件流中。此时 `win.update()` 常被丢弃，界面要等窗口重新激活（点一下画布 / 切回 AI）才补画。
-- 实测无效的手段（**别再试**）：连续 `layout+update`、窗口 `hide/show`、`win.size` 抖 1px、`win.location` 位移 1px、`$.sleep` 后再 `update`、主引擎 `app.redraw()`。
+- 各种强刷手段（`layout+update`、`hide/show`、抖 1px、`$.sleep`、`app.redraw()` 等）实测**全部无效**，别再试（见 §9.4）。
 - 唯一稳定有效：`win.removeAll()` → 重新 `buildContent()`（清空子控件、重建）。新控件必然被绘制。
 - **安全边界**：在**按钮点击事件**里 `win.close()` 会直接崩 AI（在自己的事件里销毁宿主窗口）。所以：
   - 点击事件内 → 只做数据变更 + `refreshUI()`，随后用 `deferRebuild()` 借一次 BridgeTalk 往返，在**回调**里重建；
@@ -89,13 +90,13 @@
 | 节 | 内容      | 关键函数                                                                                                                                                                                                                                       |
 | - | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 0 | 基础工具    | `clamp` `fm` `round1` `parseNum(s)` `parseNums(s,n)` `numsToStr` `wrap360` `wrap180` `pack` `parseParams`                                                                                                                                  |
-| 1 | 色彩换算    | `rgb2hsb` `hsb2rgb` `cmyk2rgbFallback` `rgb2cmykFallback` `conv` `rgb2cmyk` `cmyk2rgb` `gray2rgb`                                                                                                                                          |
+| 1 | 色彩换算    | `rgb2hsb` `hsb2rgb` `rgb2hex` `rgb2lab` `cmyk2rgbFallback` `rgb2cmykFallback` `conv` `rgb2cmyk` `cmyk2rgb` `gray2rgb`                                                                                                                                          |
 | 2 | 读取颜色    | `readColor(col)` → `{ok,kind,nativeModel,assign,rgb,cmyk,hsb,isSpot,spotName,tint}`                                                                                                                                                        |
 | 3 | DOM 读写  | `itemTypeName` `gatherPlugins` `expandPlugins` `typeSummary` `getColor` `setColor` `collectTargets` `describeItem` `candidateSlots` `sampleFrom`                                                                                           |
 | 4 | 主引擎 API | `$.global.AIColorDelta.{ping,sample,apply}` + `mergeInfo` `buildColor` `computeTarget` `offsetSpotDefinition`                                                                                                                              |
 | 5 | 通信      | `sendMain(code,onDone)` `parseResult(raw)`                                                                                                                                                                                                 |
 | 6 | 面板状态    | `state{A,B,delta}` `recomputeDelta` `infoFrom` `busy/busyAt/busyLabel`                                                                                                                                                                     |
-| 7 | UI      | `buildUI` `buildContent` `refreshUI` `setStatus` `snapshotUI` `restoreUI` `rebuildPanel` `deferRebuild` `paintSwatch` `makeSwatch` `makeColorBlock` `makeInfoText` `fieldLabels` `fieldDecimals` `colorText` `p1Title` `guard` `beginTask` |
+| 7 | UI      | `buildUI` `buildContent` `refreshUI` `setStatus` `snapshotUI` `restoreUI` `rebuildPanel` `deferRebuild` `paintSwatch` `makeSwatch` `makeSampleBlock` `makeInfoText` `makeStatusRow` `fieldLabels` `fieldDecimals` `colorText` `guard` `beginTask` |
 | 8 | 动作      | `doSample` `doApply` `doSwap` `doCopy` `setClipboard` `readDeltaFromUI` `maskStr`                                                                                                                                                          |
 | 9 | 启动      | `buildUI()`，异常时 `alert` 版本与行号                                                                                                                                                                                                              |
 
@@ -251,9 +252,11 @@ TextFrame / TextPath:
 ### 7.1 结构与默认值
 
 ```
-[取样]                  取样源色彩 / 取样目标色彩 / 交换      ← 三个按钮同一行，各占 1 单位
-                        源色彩色块 + RGB/HSB/CMYK 文本
-                        目标色彩色块 + RGB/HSB/CMYK 文本
+[取样]                  源色彩色块（左） + 信息（右：说明 + RGB·HEX / HSB / CMYK / Lab 五行）
+                        「取样」按钮在色块下方（与色块同宽、左对齐）
+                              ⇄ 交换        ← 单独一行居中
+                        目标色彩色块（左） + 信息（右：说明 + RGB·HEX / HSB / CMYK / Lab 五行）
+                        「取样」按钮在色块下方
 
 [差值]                  模式：○HSB ○RGB ○CMYK                  ← 顺序固定 HSB→RGB→CMYK
                          通道：[√]H[ 0 ] [√]S[ 0 ] [√]B[ 0 ]      ← RGB/HSB：3 个一行
@@ -267,8 +270,10 @@ TextFrame / TextPath:
                          专色：[跳过 / 转印刷色（仅所选对象）/ 偏移专色本身（全文档）]
                          应用(2) / 重置(1)
 
-（状态条，单行只读文本，位于窗口最底部；详情在悬停提示里）
+（状态条：一行「状态：」标签 + 只读文本，位于窗口最底部；详情在悬停提示里）
 ```
+
+**取样区布局（0.6.0）**：源 / 目标**上下堆叠**，每块为「左色块 + 右信息框」的行；「取样」按钮置于各自色块**正下方**（与色块同宽 `SW_W=48`、左对齐），不再并排成一行；两颗「交换」合并为一颗 `⇄ 交换` 单独居中一行。色块 `48×48`，信息框宽 `INFO_W = CONTENT_W − SW_W − 8 = 276`、高 `5*15+4`（五行说明不折行）。两块共用 `makeSampleBlock()` 生成（内含色块、取样按钮、信息框），按钮回调与 `swA/teA/swB/teB` 引用在 `buildContent()` 内绑定。
 
 默认：模式 = 文档模式（RGB 文档用 RGB，CMYK 文档用 CMYK）；通道全勾；外观（填充+描边）全勾；对象全勾；展开关闭；专色跳过。
 
@@ -311,7 +316,7 @@ TextFrame / TextPath:
 - **一行结论**：成功 `✔ 3 填充 / 0 描边`；忙碌 `⏳ 应用中…`；失败 `⚠ E02 · 画布上没有选中对象`。
 - **详情走悬停**：`setStatus(msg, detail)` 把 `detail` 写进 `teStatus.helpTip`，重建后由 `restoreUI` 用 `lastDetail` 恢复。跳过项、诊断、类型、下一步提示、原始报错全在 detail 里。
 - **统一入口**：只允许 `setStatus()` / `setError()`，不要直接写 `teStatus.text`，否则重建后无法恢复。
-- 错误码表 `ERR_TEXT`（E01~E15）在代码里，与 `使用说明.html` 第 8 章一一对应；**新增错误码必须两处同步**。
+- 错误码表 `ERR_TEXT`（E01~E15）在代码里，与 `README.md` 的错误码章节一一对应；**新增错误码必须两处同步**。
 
 | 代码 | 含义 | 触发点 |
 | --- | --- | --- |
@@ -387,14 +392,14 @@ TextFrame / TextPath:
 
 **按钮宽度（0.5.3 撑满）**：`CONTENT_W = 332`（面板内容宽，与 chBox / 状态条一致），`BTN_GAP = 10`，
 `BTN_W = (CONTENT_W - 2*BTN_GAP) / 3 = 104`，`BTN_W2 = 2*BTN_W + BTN_GAP = 218`。
-取样行 = 104+104+104（两个 10 间距）；差值行 = 218+104；应用行 = 218+104。
-2 单位那颗把一处间距一起吃掉，三行总宽都等于 **332**，正好撑满面板且右侧对齐。
-改宽只需改 `CONTENT_W`（`BTN_W` / `BTN_W2` 自动跟随）。
+取样行（0.6.0 起）= 两块各 `SW_W(48) + 8 + INFO_W(276) = 332`，中间「⇄ 交换」居中；差值行 = 218+104；应用行 = 218+104。
+2 单位那颗把一处间距一起吃掉，各行总宽都等于 **332**，正好撑满面板且右侧对齐。
+改宽只需改 `CONTENT_W`（`BTN_W` / `BTN_W2` / `INFO_W` 自动跟随）。
 
-**取样色说明框**：`makeInfoText(row, 266, 60)`，固定四行（说明 + RGB/HSB/CMYK）。ScriptUI 的 `edittext` 没有 nowrap，所以靠「够宽 + 文字截断」保证不折行：`clipText(desc, 12)`。
+**取样信息框**：固定五行（说明 + `RGB … HEX #RRGGBB` / HSB / CMYK / Lab），宽 `INFO_W=276`、高 `5*15+4`（`makeInfoText(block, INFO_W, ...)`）。HEX 由 `rgb2hex()` 生成（大写 `#RRGGBB`）；Lab 由 `rgb2lab()` 生成（sRGB→XYZ→CIE Lab、D65，纯显示参考、不参与运算）。ScriptUI 的 `edittext` 没有 nowrap，所以靠「够宽 + 文字截断」保证说明行不折行：`clipText(desc, 12)`。
 **色板色不显示色名**（0.4.2）：专色只写「（专色）」或「（专色 50%）」，不再带 PANTONE 名。
 
-- 所有按钮高 `BTN_H = 26`；底部一行是「应用 218 + 重置 104」（含 10px 间距 = 332，与取样行等宽）。
+- 所有按钮高 `BTN_H = 26`；底部一行是「应用 218 + 重置 104」（含 10px 间距 = 332，与取样行等宽）。取样按钮宽 `SW_W=48`（与色块同宽）。
 - **应用不再是默认按钮**（0.3.6 起去掉 `defaultElement`），回车不会触发改色。
 - 「重置」必须二次确认：优先自建 `Window("dialog")`，失败退回 `confirm()`；取消时状态条给「已取消重置」。
 - 通道容器 `chBox` 固定两行高度（48px），RGB/HSB 时留白，保证切模式窗口不跳。
@@ -416,6 +421,16 @@ TextFrame / TextPath:
 | HSB 对纯黑（B=0）/ 纯灰（S=0）无意义               | HSB 模型本身的退化                                          |
 | 撤销可能分多步                                | AI 对脚本动作的撤销分组不保证合并，连按 Ctrl+Z                         |
 | 展开复合形状不可逆                              | 丢掉实时形状参数，故默认关闭并提示存盘                                  |
+
+### 8.1 排查：「应用后什么都没改」
+
+状态条按顺序给线索（用户向，代码里由 `apply` 的 `types` / `dbg` / `unsupported` / 诊断字段拼成）：
+
+- `选中类型：SymbolItem、PluginItem` —— 选区里只有脚本改不了的类型（对应 `E03`/`E15`）；
+- `有 N 个复合形状（PluginItem）未处理` —— 提示去勾「展开复合形状后处理」；
+- `找到 N 个 PluginItem，但「对象 > 扩展」没生效` —— `expFound>0 && expDone==0`，手动执行一次「对象 > 扩展」后不勾展开直接应用；
+- `诊断：CompoundPathItem/fill:渐变` —— 逐项说明跳过原因是「读不到颜色 / 无颜色 / 渐变 / 图案 / 写入失败」中的哪一种；
+- 其余常见原因：差值全 0 / 通道全取消（`E05`）、填充与描边都没勾（`E06`）、「对象」里对应类型没勾（`E15`）。
 
 ---
 
@@ -488,7 +503,7 @@ M.AICD.apply(encodeURIComponent('mode=CMYK\td=0,5,0,0\tfill=1\tstroke=0\tspot=0\
 假 DOM 至少要提供：`app.{documents, activeDocument, redraw, executeMenuCommand}`、`doc.{name, documentColorSpace, selection}`、item 的 `{typename, uuid, locked, hidden, fillColor, strokeColor, parent, pageItems, pathItems, selected}`。  
 **注意**：`Object.assign` 会触发 getter，模拟“属性一访问就抛异常”的文本对象时要用 `Object.defineProperty` 单独定义。
 
-### 回归清单（v0.5.3 已通过 18 项）
+### 回归清单（v0.5.3 通过 18 项；v0.6.0 为纯 UI/文案改动，引擎侧核心用例复测仍全通过）
 
 | #  | 用例                            | 期望                              |
 | -- | ----------------------------- | ------------------------------- |
@@ -508,48 +523,7 @@ M.AICD.apply(encodeURIComponent('mode=CMYK\td=0,5,0,0\tfill=1\tstroke=0\tspot=0\
 
 ## 11. 版本历史
 
-| 版本        | 主要变更                                                   |
-| --------- | ------------------------------------------------------ |
-| 1.0       | 首版 palette，直接读 `app.activeDocument`（面板必然失败）            |
-| 1.1       | 改为 BridgeTalk 架构；状态条上移；按钮文案改「取样 → 设为 A/B」              |
-| 1.2       | 新增「复制 Δ」（VBS + PowerShell Set-Clipboard，带 .ok 握手）、通道勾选 |
-| 1.3       | 修正上下层方向（`sel[0]` 是最上层）；新增「⇄ 交换 A/B」；勾选框移到输入框前          |
-| **1.4**   | 专色第三档「偏移专色本身」；删除容差功能 → **留档为 0.1.0**                   |
-| 1.5 / 1.6 | 失败实验：强制重绘、CMYK 预览用途、直连模式 → 全部回退                        |
-| 1.7 ~ 1.9 | 各种重绘尝试（hide/show、位移、整窗重建）                              |
-| 1.10      | 删除「自动 A/B」「改为 B 的颜色」「撤销」三个按钮                           |
-| 1.11      | 崩溃修复：重建改为 `removeAll()` + `buildContent()`，不再销毁窗口      |
-| 1.12      | 文本取色多路径兜底；色块布局后补绘                                      |
-| 1.13      | 新增范围筛选（路径/文本/编组内）；交换改走延迟重建                             |
-| 1.14      | 取消类型白名单；新增「选中类型」诊断                                     |
-| 1.15      | 状态栏移回底部；新增「展开复合形状后处理」                                  |
-| 1.16      | 展开改为递归查找（支持编组内的复合形状）+ uuid 去重                          |
-| 1.17      | 展开同样受「编组内」约束                                           |
-| 1.18      | 复合路径写子路径 + `filled`；新增逐项诊断                             |
-| **0.2.0** | 代码整理（删死代码 / 绝对色残留 / 重复字段，1647 → 1609 行）；文档整份重写         |
-| **0.2.1** | UI 精简：去掉面板序号与副标题（取样 / 差值 / 应用）；按钮改「取样源色彩 / 取样目标色彩 / 交换」并排一行；模式顺序 HSB→RGB→CMYK；RGB/HSB 三通道一行、CMYK 保持两行；对外文案统一为「源色彩 / 目标色彩」 |
-| **0.2.2** | 通道区改为单容器按模式重建（修掉 CMYK 上方多一行空白）；「重算差值」→「重算」；删除三行 Δ 汇总与「手改任意格」；「复制 Δ」只输出已勾选通道；展开复合形状前加「高级：」 |
-| **0.3.9** | 整理与修缺陷：`应用` 不再强制要求已取源色彩（差值全 0 才拦）；新增统一 `layoutReady()`（三处重复守卫合一）；对象去重改为**同一性比较**（不依赖 `uuid`）；`填充/描边都未勾` 的校验移到展开复合形状**之前**；取样回调补空值保护；`复制` 按控件实际个数取值；`E14` 语义扩为「取样或差值不足」 |
-| **0.3.8** | 启动回填改在 `buildContent()` 里完成（不再依赖 `win.onShow`），修复“存了却没恢复”；曾试过磁盘副本，**0.3.10 已按要求撤销** |
-| **0.5.3** | 按钮改为按内容宽 `CONTENT_W = 332` 计算（`BTN_W = 104`、间距 10、2× = 218），三行正好撑满面板，1×/2× 比例不变 |
-| **0.5.2** | 两列式标签：模式 / 通道 / 外观（新增），「范围」改名「对象」；标签列宽统一 44；应用后只换状态条已生效 |
-| **0.5.1** | 应用后不再整块重建：只替换底部状态条（`refreshStatusOnly`），消除应用后的闪烁；`win.remove` 不可用时自动退回整块重建 |
-| **0.5.0** | 取样色说明框高度 60（中途误设 80 已纠正）；窗口标题去掉「色差偏移」，只保留「ColorDelta v…」 |
-| **0.4.2** | 取样区不显示色板色名（专色只标「（专色）」+ 淡印百分比）；补充文档：持久化的键位、写入时机、读取时机 |
-| **0.4.1** | 修复「HSB→RGB→HSB 后点计算数值会变」：引入 `deltaCache`，`计算` 一次缓存三个模式的精确差值，切模式优先取缓存；手改输入框即失效；`deferRebuild` 增加收尾回调，缓存命中时也能落盘新模式 |
-| **0.4.0** | UI 定稿：按钮按 1×/2× 分配（取样×3 各 1×，计算/应用 2×，复制/重置 1×，靠 2× 吃掉间距使三行右侧对齐）；取样色说明框加宽到 266×62、名称与专色名超长截断，四行不再折行 |
-| **0.3.11** | 「交换」不再重建面板（同步刷新即可）；模式切换后增加回填核对（读回输入框与换算结果比对，不一致时写进悬停详情） |
-| **0.3.10** | 撤销磁盘副本，持久化回到单一键 `colordelta.preferences`；`savePrefs()` 改为「直接写一次 + 让主引擎再写一次（幂等）」；`AICD.setPref` 统一使用 `PREF_KEY` |
-| **0.3.7** | 修复切换模式的两个连带 bug：`mode()` 改为只读内部变量 `curMode`（不再回读单选控件），换算起点改用 `builtChMode`（布局模式）；换算失败时也照常切换并保留原数值；差值输入框 `onChange` 落盘；`重算`按钮文案补改为 `计算` |
-| **0.3.6** | 差值面板独立：`重算`→`计算`、取样不再自动算 Δ、模式切换按框内数值换算（`AICD.convertDelta`）；差值纳入持久化（`d`）；新增「重置」（二次确认，清空全部设置）；应用不再是默认按钮 |
-| **0.3.5** | 取样颜色也持久化（`a` / `b` 串 + 启动还原 + 首次显示回填 Δ）；状态条高度与数值输入框一致（20） |
-| **0.3.4** | 修好设置持久化：面板写偏好改为经主引擎 `AICD.setPref` 落盘，并在重建消息里顺带写一次；状态条高度收到 26（单行） |
-| **0.3.3** | 修复 `var short` 触发 ExtendScript「非法保留字」编译错误（改名 `brief`）；SPEC 补保留字扫描方法 |
-| **0.3.2** | 状态条改为「一行 + 悬停详情」，引入 E01~E15 错误码（引擎回传 `code`，面板按码显示短句）；通道区固定两行高度；应用按钮设为默认（回车触发）；设置持久化到 `colordelta.preferences` |
-| **0.3.1** | 按钮全部统一为 100×26（应用按钮与取样行等宽）；「应用偏移」改为「应用」；整理注释与常量（`BTN_W` / `BTN_H`） |
-| **0.3.0** | **稳定版**：去掉两颗按钮里的 Δ（「复制」、「应用偏移」）；功能与 0.2.4 一致 |
-| **0.2.4** | 修复切换模式卡在“⏳ 正在切换”：`pendingMode` 改为在重建回调里应用（不依赖点击瞬间的单选值）、重建末尾强制单选与布局一致、应用/复制遇到不一致自动重试一次；状态条给出「正在切换 → 已切换」反馈 |
-| **0.2.3** | 修复“切模式行数递增”：不再依赖 `Group.removeAll()`，切模式走整面板重建（`pendingMode` + `forceRefillFields`）；启动时直接探测文档模式，避免开场闪一次；重建未落地时阻止应用/复制 |
+已拆分到 **[`CHANGELOG.md`](CHANGELOG.md)**：按时间顺序，开发版 `dev-1.0 ~ dev-1.18` 在前（`dev-` 前缀表内部迭代号），其后对外版本 `0.1.0 → 0.6.1` 升序。各版本的踩坑真因见 §9。
 
 ---
 
@@ -600,6 +574,25 @@ const re = /\bvar\s+([A-Za-z_$][\w$]*)|\bfunction\s+([A-Za-z_$][\w$]*)|\{?\s*([A
 
 再跑一遍 §10 的回归，最后在真机上确认：**取样立刻刷新** + **交换不崩** + **一个复合形状能改色**。
 
+### 12.6 复制一份到 AI 脚本目录（便于真机测试）
+
+改完代码、跑完 §12.5 检查后，把工作副本复制一份到 Illustrator 的脚本菜单目录，这样不必每次 `文件 > 脚本 > 其他脚本…` 找文件，直接在 `文件 > 脚本 > Color Delta` 就能打开测试。
+
+- **Windows（已采用）**：目标 `C:\Program Files\Adobe\Adobe Illustrator 2026\Presets\zh_CN\脚本\Color Delta.jsx`
+  （英文版为 `Presets\en_US\Scripts\`；版本号随安装的 AI 版本变化）。
+- **macOS**：`/Applications/Adobe Illustrator 2026/Presets.localized/zh_CN/脚本/`。
+- **权限**：`Program Files` 需要**管理员权限**写入。用提权方式复制（会弹一次 UAC），并核对哈希一致：
+
+  ```powershell
+  $src = (Resolve-Path "Color Delta.jsx").Path
+  $dst = "C:\Program Files\Adobe\Adobe Illustrator 2026\Presets\zh_CN\脚本\Color Delta.jsx"
+  Start-Process cmd.exe -ArgumentList ('/c copy /Y "' + $src + '" "' + $dst + '"') -Verb RunAs -Wait -WindowStyle Hidden
+  (Get-FileHash $src).Hash -eq (Get-FileHash $dst).Hash   # 应为 True
+  ```
+
+- **注意**：这是**测试用副本**，源头仍以仓库根目录的 `Color Delta.jsx` 为准；每次改完都要重新复制，否则 AI 里跑的还是旧版。装好后可先看 `README.md` 的「安装与卸载」核对路径。
+- 复制后请在 AI 里**重启该脚本**（关闭面板 → 文件 > 脚本 > Color Delta）再验证。
+
 ---
 
 ## 13. 交接 checklist
@@ -616,4 +609,4 @@ const re = /\bvar\s+([A-Za-z_$][\w$]*)|\bfunction\s+([A-Za-z_$][\w$]*)|\{?\s*([A
 
 ---
 
-*本文档与代码同目录存放；改代码时请同步更新对应章节与 §11 版本历史。*
+*本文档与代码同目录存放；改代码时请同步更新对应章节与 `CHANGELOG.md`。*

@@ -1,6 +1,6 @@
 ﻿/**
  * ============================================================
- *  ColorDelta 0.5.3  |  Illustrator 色差取样 / 偏移面板
+ *  Color Delta 0.6.2  |  Illustrator 色差取样 / 偏移面板
  * ------------------------------------------------------------
  *  做什么
  *    两个对象的色差 Δ = 目标 − 源，原样叠加到其它对象上。
@@ -18,11 +18,18 @@
  *    Illustrator CC 2019 ~ 2026，Windows / macOS
  *
  *  安装
- *    Win : <AI安装目录>\Presets\zh_CN\脚本\ColorDelta.jsx
+ *    Win : <AI安装目录>\Presets\zh_CN\脚本\Color Delta.jsx
  *          (英文版放 Presets\en_US\Scripts\)
  *    Mac : /Applications/Adobe Illustrator 2026/Presets.localized/zh_CN/脚本/
- *    然后：文件 > 脚本 > ColorDelta
+ *    然后：文件 > 脚本 > Color Delta
  *    (未放进上面目录时用 文件 > 脚本 > 其他脚本… 选择本文件)
+ *
+ *  变更
+ *    0.6.2  状态条前加「状态：」标签；取样信息框新增 HEX（RGB 行）与 Lab（末行）。
+ *    0.6.0  取样区改为上下堆叠：每块 = 色块左边 + 数值区右边（分组更清晰），
+ *           「取样」按钮置于色块下方，两块的「交换」按钮单独居中一行；
+ *           面板内所有显示名统一为「Color Delta」（带空格，与文件名一致）。
+ *           另：把本脚本复制一份到 AI 脚本目录便于测试（见 SPEC §12.6）。
  *
  *  三步
  *    1) 画布选中参考对象   -> 「取样源色彩」
@@ -54,8 +61,8 @@
 
 (function () {
 
-    var VERSION = "0.5.3";
-    var TITLE = "ColorDelta v" + VERSION;
+    var VERSION = "0.6.2";
+    var TITLE = "Color Delta v" + VERSION;
 
     /* =========================================================
        0. 基础工具
@@ -181,8 +188,37 @@
         ];
     }
 
-    function cmyk2rgbFallback(cmyk) {
-        var c = cmyk[0] / 100, m = cmyk[1] / 100, y = cmyk[2] / 100, k = cmyk[3] / 100;
+    // RGB(0~255) -> HEX：#RRGGBB（大写）
+    function rgb2hex(rgb) {
+        var out = "#";
+        for (var i = 0; i < 3; i++) {
+            var v = Math.round(clamp(rgb[i], 0, 255));
+            var h = v.toString(16).toUpperCase();
+            if (h.length < 2) { h = "0" + h; }
+            out += h;
+        }
+        return out;
+    }
+
+    // RGB(0~255) -> CIE Lab（sRGB、D65 白点）。纯近似，仅供面板显示参考，不参与任何运算。
+    function rgb2lab(rgb) {
+        var r = rgb[0] / 255, g = rgb[1] / 255, b = rgb[2] / 255;
+        r = (r > 0.04045) ? Math.pow((r + 0.055) / 1.055, 2.4) : (r / 12.92);
+        g = (g > 0.04045) ? Math.pow((g + 0.055) / 1.055, 2.4) : (g / 12.92);
+        b = (b > 0.04045) ? Math.pow((b + 0.055) / 1.055, 2.4) : (b / 12.92);
+        // sRGB -> XYZ（D65）
+        var X = (r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047;
+        var Y = (r * 0.2126 + g * 0.7152 + b * 0.0722) / 1.00000;
+        var Z = (r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883;
+        function f(t) { return (t > 0.008856) ? Math.pow(t, 1 / 3) : (7.787 * t + 16 / 116); }
+        var fx = f(X), fy = f(Y), fz = f(Z);
+        var L = 116 * fy - 16;
+        var a = 500 * (fx - fy);
+        var bb = 200 * (fy - fz);
+        return [L, a, bb];
+    }
+
+    function cmyk2rgbFallback(cmyk) {        var c = cmyk[0] / 100, m = cmyk[1] / 100, y = cmyk[2] / 100, k = cmyk[3] / 100;
         return [(1 - c) * (1 - k) * 255, (1 - m) * (1 - k) * 255, (1 - y) * (1 - k) * 255];
     }
 
@@ -1154,7 +1190,7 @@
     if (prefs.a) { state.A = strToInfo(prefs.a); }
     if (prefs.b) { state.B = strToInfo(prefs.b); }
     // 差值不自动计算：只在启动时恢复上次存下的数值（没有就留 0）
-    var cbFill, cbStroke, ddSpot, teStatus, cbPath, cbText, cbGroup, cbExpand;
+    var cbFill, cbStroke, ddSpot, teStatus, teStatusRow, cbPath, cbText, cbGroup, cbExpand;
     var btnApply;
     // 按钮宽度以 BTN_W 为 1 单位：取样×3 = 1+1+1，计算行 = 2+1，应用行 = 2+1。
     // 2 单位那颗取 2W + gap，把一处间距一起吃掉：两行总宽都等于 3W + 2gap = CONTENT_W。
@@ -1164,6 +1200,11 @@
     var BTN_H = 26;
     var BTN_W2 = BTN_W * 2 + BTN_GAP;    // = 218
     var LABEL_W = 44;             // 左侧标签列宽（模式 / 通道 / 外观 / 对象 / 高级 / 专色）
+
+    // 取样区尺寸（0.6.0）：色块左、信息框右；块间居中放「交换」
+    var SW_W = 48;                // 色块宽（「取样」按钮同宽，位于色块下方）
+    var SW_H = 48;                // 色块高
+    var INFO_W = CONTENT_W - SW_W - 8;   // 信息框宽 = 332 - 48 - 间距 8 = 276
 
     function mode() { return curMode; }
 
@@ -1212,9 +1253,12 @@
             s += "）";
         }
         s += "\n";
-        s += "RGB   " + Math.round(info.rgb[0]) + ", " + Math.round(info.rgb[1]) + ", " + Math.round(info.rgb[2]) + "\n";
+        s += "RGB   " + Math.round(info.rgb[0]) + ", " + Math.round(info.rgb[1]) + ", " + Math.round(info.rgb[2]) +
+             "   HEX " + rgb2hex(info.rgb) + "\n";
         s += "HSB   " + fm(info.hsb[0], 0) + ", " + fm(info.hsb[1], 0) + ", " + fm(info.hsb[2], 0) + "\n";
-        s += "CMYK  " + fm(info.cmyk[0], 1) + ", " + fm(info.cmyk[1], 1) + ", " + fm(info.cmyk[2], 1) + ", " + fm(info.cmyk[3], 1);
+        s += "CMYK  " + fm(info.cmyk[0], 1) + ", " + fm(info.cmyk[1], 1) + ", " + fm(info.cmyk[2], 1) + ", " + fm(info.cmyk[3], 1) + "\n";
+        var lab = rgb2lab(info.rgb);
+        s += "Lab   " + fm(lab[0], 1) + ", " + fm(lab[1], 1) + ", " + fm(lab[2], 1);
         return s;
     }
 
@@ -1414,14 +1458,16 @@
     function refreshStatusOnly() {
         var txt = lastStatus, det = lastDetail;
         var removed = false;
-        try { win.remove(teStatus); removed = true; } catch (e0) { removed = false; }
+        try { win.remove(teStatusRow); removed = true; } catch (e0) { removed = false; }
         if (!removed) {
             // remove 不可用（个别版本没有这个方法）→ 整块重建，避免出现两条状态条
             try { rebuildPanel(true); } catch (e0b) { }
             return;
         }
         try {
-            teStatus = makeInfoText(win, CONTENT_W, 20);
+            var stRow = makeStatusRow(win, CONTENT_W - LABEL_W - 4, 20);
+            teStatusRow = stRow.row;
+            teStatus = stRow.text;
             teStatus.text = txt;
             teStatus.helpTip = det;
             try { win.layout.layout(true); } catch (e1) { }
@@ -1550,9 +1596,9 @@
 
     function makeSwatch(parent) {
         var p = parent.add("panel");
-        p.preferredSize = [46, 40];
-        p.minimumSize = [46, 40];
-        p.maximumSize = [46, 40];
+        p.preferredSize = [SW_W, SW_H];
+        p.minimumSize = [SW_W, SW_H];
+        p.maximumSize = [SW_W, SW_H];
         p.swatchRGB = [255, 255, 255];
         p.onDraw = function () { paintSwatch(this); };
         return p;
@@ -1576,14 +1622,45 @@
         return te;
     }
 
-    function makeColorBlock(parent) {
+    // 状态条：一行「状态：」标签 + 只读文本。返回 { row, text }。
+    // 用 row 包住标签，重建状态条时整行替换，保证「状态：」始终在。
+    function makeStatusRow(parent, w, h) {
         var row = parent.add("group");
         row.orientation = "row";
-        row.alignChildren = ["left", "top"];
-        var sw = makeSwatch(row);
-        // 宽 266、高 60：四行（说明 + RGB/HSB/CMYK）刚好一行一句，不折行
-        var te = makeInfoText(row, 266, 60);
-        return { swatch: sw, text: te };
+        row.alignChildren = ["left", "center"];
+        row.spacing = 4;
+        var lb = row.add("statictext", undefined, "状态：");
+        lb.preferredSize = [LABEL_W, h];
+        var te = makeInfoText(row, w, h);
+        return { row: row, text: te };
+    }
+
+    // 取样区的一块（源 / 目标各一块）：
+    //   左：色块 + 其下「取样」按钮（按钮与色块同宽，位于左下角）
+    //   右：信息框（说明 + RGB·HEX / HSB / CMYK / Lab 五行，够高不折行）
+    // 两块上下堆叠，块与块之间居中放一颗「交换」。
+    function makeSampleBlock(parent, btnLabel, btnTip, onSample) {
+        var block = parent.add("group");
+        block.orientation = "row";
+        block.alignChildren = ["left", "top"];
+        block.spacing = 8;
+
+        // 左侧竖列：色块在上，「取样」按钮在下（与色块左对齐、同宽）
+        var col = block.add("group");
+        col.orientation = "column";
+        col.alignChildren = ["left", "top"];
+        col.spacing = 4;
+
+        var sw = makeSwatch(col);
+        var btn = col.add("button", undefined, btnLabel);
+        btn.preferredSize = [SW_W, BTN_H];
+        btn.helpTip = btnTip;
+        btn.onClick = guard(onSample);
+
+        // 信息框：五行文字（说明 + RGB·HEX / HSB / CMYK / Lab），高度按五行给足
+        var te = makeInfoText(block, INFO_W, 5 * 15 + 4);
+
+        return { swatch: sw, text: te, button: btn };
     }
 
 
@@ -1654,30 +1731,31 @@
     // 面板内容（可反复重建：不销毁窗口，只清空子控件）
     function buildContent() {
 
-        /* ---- 取样面板：两个取样按钮 + 交换，下面各一块色块与数值 ---- */
+        /* ---- 取样面板：源块（上）/ 交换（中）/ 目标块（下） ---- */
         var p1 = win.add("panel", undefined, "取样");
         p1.orientation = "column";
-        p1.alignChildren = ["fill", "top"];
+        p1.alignChildren = ["left", "top"];
         p1.margins = 10;
         p1.spacing = 6;
 
-        var rowBtn1 = p1.add("group");
-        rowBtn1.alignment = ["left", "top"];
-        rowBtn1.spacing = BTN_GAP;
-        var btnA = rowBtn1.add("button", undefined, "取样源色彩");
-        var btnB = rowBtn1.add("button", undefined, "取样目标色彩");
-        var btnSwap = rowBtn1.add("button", undefined, "交换");
-        btnA.preferredSize = [BTN_W, BTN_H];
-        btnB.preferredSize = [BTN_W, BTN_H];
-        btnSwap.preferredSize = [BTN_W, BTN_H];
-        btnA.helpTip = "把当前选中对象的颜色记为源色彩（基准色）";
-        btnB.helpTip = "把当前选中对象的颜色记为目标色彩";
-        btnSwap.helpTip = "源色彩与目标色彩对调；差值不变，需要反方向请再点「计算」";
-
-        var blockA = makeColorBlock(p1);
+        // 源：色块左边 + 数值右边，取色按钮在色块下方
+        var blockA = makeSampleBlock(p1, "取样",
+            "把当前选中对象的颜色记为源色彩（基准色）",
+            function () { doSample("A"); });
         swA = blockA.swatch; teA = blockA.text;
 
-        var blockB = makeColorBlock(p1);
+        // 交换：单独一行、水平居中（两颗取样按钮已移到各自色块下方）
+        var rowSwap = p1.add("group");
+        rowSwap.alignment = ["center", "top"];
+        var btnSwap = rowSwap.add("button", undefined, "⇄ 交换");
+        btnSwap.preferredSize = [BTN_W, BTN_H];
+        btnSwap.helpTip = "源色彩与目标色彩对调；差值不变，需要反方向请再点「计算」";
+        btnSwap.onClick = guard(function () { doSwap(); });
+
+        // 目标：结构同源
+        var blockB = makeSampleBlock(p1, "取样",
+            "把当前选中对象的颜色记为目标色彩",
+            function () { doSample("B"); });
         swB = blockB.swatch; teB = blockB.text;
 
         var p2 = win.add("panel", undefined, "差值");
@@ -1781,14 +1859,12 @@
         btnReset.preferredSize = [BTN_W, BTN_H];
         btnReset.helpTip = "清空取样、差值与全部设置，回到默认值（需二次确认）";
 
-        // 状态栏放最下面
-        teStatus = makeInfoText(win, 320, 20);   // 与数值输入框同高，单行；详情在悬停提示里
+        // 状态栏放最下面：一行「状态：」+ 只读文本（详情在悬停提示里）
+        var stRow = makeStatusRow(win, CONTENT_W - LABEL_W - 4, 20);
+        teStatusRow = stRow.row;
+        teStatus = stRow.text;
 
         /* ---------- 事件 ---------- */
-
-        btnA.onClick = guard(function () { doSample("A"); });
-        btnB.onClick = guard(function () { doSample("B"); });
-        btnSwap.onClick = guard(function () { doSwap(); });
 
         rbRGB.onClick = guard(function () { pickMode("RGB"); });
         rbHSB.onClick = guard(function () { pickMode("HSB"); });
@@ -2096,7 +2172,7 @@
     // 重置确认：优先自建对话框；不可用时退回 confirm()
     function askReset() {
         try {
-            var dlg = new Window("dialog", "重置 ColorDelta");
+            var dlg = new Window("dialog", "重置 Color Delta");
             dlg.orientation = "column";
             dlg.alignChildren = ["fill", "top"];
             dlg.margins = 16;
@@ -2120,7 +2196,7 @@
             dlg.show();
             return ans;
         } catch (e) {
-            try { return confirm("重置 ColorDelta？\n将清空取样、差值与全部设置，不可撤销。"); } catch (e2) { return false; }
+            try { return confirm("重置 Color Delta？\n将清空取样、差值与全部设置，不可撤销。"); } catch (e2) { return false; }
         }
     }
 
@@ -2246,7 +2322,7 @@
         buildUI();
         g.__aiColorDeltaWin = win;
     } catch (err) {
-        alert("ColorDelta 启动失败：\n" + err.message + "\n行号：" + err.line);
+        alert("Color Delta 启动失败：\n" + err.message + "\n行号：" + err.line);
     }
 
 })();
