@@ -1,6 +1,6 @@
 # Color Delta 发布说明（Release Notes）
 
-> 只列 `versions/` 中有存档的正式版本。
+> 只列 `releases/` 中有存档的正式版本。
 
 ## v0.1.0 — 首个稳定版
 
