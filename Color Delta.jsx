@@ -1,5 +1,5 @@
 ﻿/**
- * Color Delta 0.10.2  |  Illustrator 色差取样 / 偏移面板
+ * Color Delta 0.10.3  |  Illustrator 色差取样 / 偏移面板
  *
  * 取两个对象的色差 Δ = 目标 − 源，把 Δ 叠加到其它对象（填充 / 描边）。
  * 单文件 ExtendScript：palette 无文档权限，业务逻辑挂在 $.global.AIColorDelta，经 BridgeTalk 调用。
@@ -14,7 +14,7 @@
 
 (function () {
 
-    var VERSION = "0.10.2";
+    var VERSION = "0.10.3";
     var TITLE = "Color Delta v" + VERSION;
 
     /* ===== 0. 基础工具 ===== */
@@ -1738,10 +1738,14 @@
                 var cb = row.add("checkbox", undefined, labels[i]);
                 cb.value = mask[i];
                 cb.preferredSize = [CHK_W, 20];
+                cb.minimumSize = [CHK_W, 20];
+                cb.maximumSize = [CHK_W, 20];
                 cb.helpTip = "取消勾选则不偏移这个通道";
 
                 var tf = row.add("edittext", undefined, "0");
                 tf.preferredSize = [FLD_W, 20];
+                tf.minimumSize = [FLD_W, 20];
+                tf.maximumSize = [FLD_W, 20];
                 tf.justify = "center";
                 tf.enabled = cb.value;
                 tf.onChange = fieldEdited;   // 手输：缓存失效 + 记住数值
@@ -1760,8 +1764,11 @@
                 // Lab 第四行：ΔE（标量，无方向）。不再有勾选框——它不参与偏移，复制时自动一并输出。
                 var deLbl = row.add("statictext", undefined, "ΔE");
                 deLbl.preferredSize = [CHK_W, 20];
+                deLbl.minimumSize = [CHK_W, 20];
+                deLbl.maximumSize = [CHK_W, 20];
                 deLbl.helpTip = "ΔE 是色差总量（无方向），不参与偏移；仅供参考，复制时会一并输出。";
                 var tde = makeInfoText(row, FLD_W, 20);   // 不可编辑文本框
+                tde.maximumSize = [FLD_W, 20];
                 tde.text = "0.00";
                 teDE = tde;
                 updateDeltaE();
