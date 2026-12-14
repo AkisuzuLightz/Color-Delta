@@ -1,74 +1,23 @@
 ﻿/**
- * ============================================================
- *  Color Delta 0.9.5  |  Illustrator 色差取样 / 偏移面板
- * ------------------------------------------------------------
- *  做什么
- *    两个对象的色差 Δ = 目标 − 源，原样叠加到其它对象上。
- *    搬的是「色差」而不是「颜色」：各对象保留自身明暗关系，整体平移一格。
+ * Color Delta 0.9.6  |  Illustrator 色差取样 / 偏移面板
  *
- *  功能
- *    1) 取样源色彩（基准）/ 目标色彩，同时给出 RGB / HSB / CMYK 三套数值
- *    2) 差值由「计算」得出（取样不会自动算），可手改、可按通道勾选（RGB/HSB 3 个，CMYK 4 个）、可一键复制；
- *       切换 HSB/RGB/CMYK 时按框内数值换算
- *    3) 应用：填充 / 描边，范围筛选（路径 / 文本 / 编组），专色三档（跳过 / 转印刷色 / 改色板），
- *       并对跳过项给出诊断（类型 / 渐变 / 写入失败）
- *    4) 交换源 / 目标（交换后点「计算」即得反方向差值）；复合形状可选先展开再处理
+ * 取两个对象的色差 Δ = 目标 − 源，把 Δ 叠加到其它对象（填充 / 描边）。
+ * 单文件 ExtendScript：palette 无文档权限，业务逻辑挂在 $.global.AIColorDelta，经 BridgeTalk 调用。
  *
- *  适用
- *    Illustrator CC 2019 ~ 2026，Windows / macOS
- *
- *  安装
- *    Win : <AI安装目录>\Presets\zh_CN\脚本\Color Delta.jsx
- *          (英文版放 Presets\en_US\Scripts\)
- *    Mac : /Applications/Adobe Illustrator 2026/Presets.localized/zh_CN/脚本/
- *    然后：文件 > 脚本 > Color Delta
- *    (未放进上面目录时用 文件 > 脚本 > 其他脚本… 选择本文件)
- *
- *  变更
- *    0.9.5  Lab 的 ⓘ 改为紧贴「Lab」（去掉单选框固定宽度，与 CMYK 一致）。
- *    0.9.4  Lab 模式也加 ⓘ 悬停警告。
- *    0.6.5  取样块改为带边框 panel；复制按钮垂直居中；通道数值等宽对齐（类似制表符）。
- *    0.6.0  取样区改为上下堆叠：每块 = 色块左边 + 数值区右边（分组更清晰），
- *           「取样」按钮置于色块下方，两块的「交换」按钮单独居中一行；
- *           面板内所有显示名统一为「Color Delta」（带空格，与文件名一致）。
- *           另：把本脚本复制一份到 AI 脚本目录便于测试（见 SPEC §12.6）。
- *
- *  三步
- *    1) 画布选中参考对象   -> 「取样源色彩」
- *    2) 画布选中目标对象   -> 「取样目标色彩」   (差值不自动算，需要时点「计算」)
- *    3) 点「计算」得到差值（或手输） -> 画布选中要改的对象 -> 「应用」
- *    关键：先在画布选，再点按钮。点画布本身不会触发脚本。
- *
- *  代码结构
- *    0 基础工具   1 色彩换算   2 读取颜色   3 DOM 读写
- *    4 主引擎 API 5 通信       6 面板状态   7 UI
- *    8 动作       9 启动
- *
- * 【为什么必须有 BridgeTalk】
- *    ScriptUI palette 不能直接访问文档：在面板按钮回调里读 app.activeDocument
- *    会抛 "there is no document"（AI 十多年未修的已知限制）。
- *    所以业务逻辑挂在主引擎的 $.global.AIColorDelta 上，面板只负责发消息、收结果。
- *
- * 【为什么取样 / 应用后面板要重建】
- *    面板接收 BridgeTalk 回调时，AI 会把重绘推迟到窗口重新激活，update() 无效。
- *    重建控件是唯一稳定的触发方式（只清空子控件，不销毁窗口，否则会崩）。
- *    交换、计算、勾选都发生在点击事件里（同步），直接刷新即可，不重建。
- *
- *  文件必须以 UTF-8 with BOM 保存，否则中文在 Windows 下乱码。
- * ============================================================
+ * 分节：0 基础工具 · 1 色彩换算 · 2 读取颜色 · 3 DOM 读写 · 4 主引擎 API ·
+ *       5 通信 · 6 面板状态与持久化 · 7 UI · 8 动作 · 9 启动
+ * 设计与踩坑见 SPEC.md；用户文档见 README.md。
+ * 须以 UTF-8 with BOM 保存，否则中文在 Windows 下乱码。
  */
-
 #target illustrator
 #targetengine "main"
 
 (function () {
 
-    var VERSION = "0.9.5";
+    var VERSION = "0.9.6";
     var TITLE = "Color Delta v" + VERSION;
 
-    /* =========================================================
-       0. 基础工具
-       ========================================================= */
+    /* ===== 0. 基础工具 ===== */
 
     var SPACE_GRAY = 1, SPACE_RGB = 2, SPACE_CMYK = 3, SPACE_LAB = 4;
     var PURPOSE_DEFAULT = 0;
@@ -147,10 +96,7 @@
         return o;
     }
 
-    /* =========================================================
-       1. 色彩换算
-          HSB 无宿主 API，用标准公式；RGB<->CMYK 交给 AI 色彩引擎
-       ========================================================= */
+    /* ===== 1. 色彩换算 ===== */
 
     function rgb2hsb(rgb) {
         var r = rgb[0] / 255, g = rgb[1] / 255, b = rgb[2] / 255;
@@ -320,9 +266,7 @@
         return [c, c, c];
     }
 
-    /* =========================================================
-       2. 读取颜色（含专色 / 灰度 / LAB）
-       ========================================================= */
+    /* ===== 2. 读取颜色 ===== */
 
     function docIsCMYK() {
         try {
@@ -404,9 +348,7 @@
         return info;
     }
 
-    /* =========================================================
-       3. DOM 读写
-       ========================================================= */
+    /* ===== 3. DOM 读写 ===== */
 
     function itemTypeName(obj) {
         try { return obj.typename; } catch (e) { return ""; }
@@ -643,10 +585,7 @@
         return firstBad;
     }
 
-    /* =========================================================
-       4. 主引擎 API（由面板经 BridgeTalk 调用）
-          这些函数必须在“有文档访问权”的上下文里执行
-       ========================================================= */
+    /* ===== 4. 主引擎 API ===== */
 
     var AICD = $.global.AIColorDelta;
     if (!AICD) { AICD = {}; $.global.AIColorDelta = AICD; }
@@ -970,9 +909,7 @@
         }
     };
 
-    /* =========================================================
-       5. 面板 -> 主引擎 通信
-       ========================================================= */
+    /* ===== 5. 通信 ===== */
 
     function sendMain(code, onDone) {
         try {
@@ -1017,9 +954,7 @@
         return o;
     }
 
-    /* =========================================================
-       6. 面板状态
-       ========================================================= */
+    /* ===== 6. 面板状态与持久化 ===== */
 
     var state = {
         A: null,
@@ -1089,10 +1024,6 @@
         };
     }
 
-    /* =========================================================
-       7. UI
-       ========================================================= */
-
     var g = $.global;
     try {
         if (g.__aiColorDeltaWin) { g.__aiColorDeltaWin.close(); }
@@ -1103,13 +1034,11 @@
     var rbRGB, rbHSB, rbCMYK, rbLAB;
     var chBox = null, pModeBox = null, curChk = [], curFlds = [], pendingMode = "", builtChMode = "";
     var teDE = null;   // Lab 模式的 ΔE 显示值（无方向、仅显示/复制，无勾选框）
-    // 模式的唯一真相。AI 里的单选组不可靠（点一个不一定清掉别的），
-    // 所以绝不从控件回读模式，只认这个变量；控件仅用于显示。
+    // 模式唯一真相：以 curMode 为准，不回读单选控件。
     var curMode = "RGB";
     var firstShow = true;
     var pendingDelta = null;   // 待回填的差值（模式换算结果 / 启动恢复 / 重置后的全零）
-    // 每个模式缓存一份“算过 / 换过”的精确差值：HSB→RGB→HSB 时直接取回，
-    // 不再反算一遍（输入框按显示位数取整，来回换算必然漂移）。手改数值即失效。
+    // 各模式的精确差值缓存（避免取整漂移）；手改数值即失效。
     var deltaCache = { HSB: null, RGB: null, CMYK: null, LAB: null };
     var fullReset = false;     // 重置进行中：重建时跳过旧快照与偏好写入
 
@@ -1180,8 +1109,7 @@
         return o;
     }
 
-    // 唯一的存储是 app.preferences 的 colordelta.preferences 键（专用前缀，避免撞车）。
-    // 面板上下文读不到 app.preferences，写由主引擎完成（见 savePrefs / AICD.setPref）。
+    // 偏好统一存 app.preferences 的 colordelta.preferences 键；写由主引擎完成。
     function loadPrefs() {
         try {
             var raw = app.preferences.getStringPreference(PREF_KEY);
@@ -1270,7 +1198,7 @@
     }
 
     loadPrefs();
-    // 每个模式各自记住勾选状态（RGB 的 B ≠ CMYK 的 Y，不能共用一份）
+    // 各模式分别保存通道勾选状态。
     var chkVal = { HSB: prefs.hsb, RGB: prefs.rgb, CMYK: prefs.cmyk, LAB: prefs.lab };
 
     // 上次取样的颜色也恢复，Δ 随之算出（对象描述只是标签，对象不在了也不影响数值）
@@ -1286,7 +1214,6 @@
     var BTN_GAP = 10;                    // 按钮间距
     var BTN_W = 135;                     // 中号按钮宽（交换 / 计算 / 应用）
     var BTN_H = 26;
-    var BTN_W2 = BTN_W * 2 + BTN_GAP;    // 旧常量（不再用于按钮）
     var FILL_W = CONTENT_W - BTN_W - 45 - 2 * BTN_GAP;   // 「计算/应用」行里把右侧按钮推到最右边用的填充宽（135+45+2*10=332 → 132）
     var LABEL_W = 44;             // 左侧标签列宽（模式 / 通道 / 外观 / 对象 / 高级 / 专色）
 
@@ -1303,6 +1230,8 @@
     var COPY_W = SW_W;            // 复制按钮宽 = 取样按钮宽（0.8.1）
     // 数值框宽：整块（含 panel 边框内边距）铺满 CONTENT_W
     var INFO_TXT_W = CONTENT_W - 2 * SAMPLE_MARGIN - SW_W - 8 - COPY_W - 4;   // = 218
+
+    /* ===== 7. UI ===== */
 
     function mode() { return curMode; }
 
@@ -1334,13 +1263,6 @@
     function activeChk() { return curChk; }
     function activeFlds() { return curFlds; }
 
-    // 名称只作标签，太长就截断：说明框一行放不下会折行，把 CMYK 那行挤出框外
-    function clipText(str, n) {
-        var t = String(str === null || str === undefined ? "" : str);
-        if (t.length <= n) { return t; }
-        return t.substring(0, n) + "…";
-    }
-
     // 左/右补空格（用于文本框里像制表符那样对齐各通道列）
     function padLeft(s, n) {
         s = String(s);
@@ -1351,11 +1273,6 @@
         s = String(s);
         while (s.length < n) { s = s + " "; }
         return s;
-    }
-
-    // 取样块的标题：只保留「源色彩」/「目标色彩」，不带对象类型、填充/描边、专色等后缀
-    function colorLabel(info, label) {
-        return label;
     }
 
     // 取样块文本框内容：第一行 HEX，其后 RGB / HSB / CMYK / Lab。
@@ -1383,12 +1300,6 @@
                  padLeft(fm(lab[1], 1), CW) + " " +
                  padLeft(fm(lab[2], 1), CW);
         return L1 + "\n" + L2 + "\n" + L3 + "\n" + L4 + "\n" + L5;
-    }
-
-    // 取某色的 HEX 字符串（复制按钮用），无有效颜色返回 ""
-    function hexOf(info) {
-        if (!info || !info.ok) { return ""; }
-        return rgb2hex(info.rgb);
     }
 
     // BridgeTalk 回调里更新界面时，Illustrator 会把重绘推迟到窗口重新激活。
@@ -1472,11 +1383,9 @@
         return { rgb: [128, 128, 128], cmyk: [0, 0, 0, 50], assign: (m === "CMYK") ? "CMYK" : "RGB" };
     }
 
-    // 切模式必须换通道布局，而 ScriptUI 的 group 无法可靠清空 → 走整面板重建这条已验证的路。
-    // 差值按「框内数值」换算到新模式，而不是回头用 A/B 重算。
+    // 切模式：整面板重建；差值按框内数值换算到新模式。
     function pickMode(m) {
-        // 换算的起点必须是“当前输入框属于哪个模式”，也就是布局模式；
-        // 不能读单选控件——点击时它可能已经变成新值，也可能残留旧的 true。
+        // 换算起点取布局模式，不回读单选控件。
         var from = layoutMode();
 
         if (from === m && builtChMode === m) {
@@ -1539,7 +1448,7 @@
                     lastDetail += "\n参考色：RGB " + Math.round(ref.rgb[0]) + "," + Math.round(ref.rgb[1]) + "," + Math.round(ref.rgb[2]);
                 }
             } else {
-                // 换算失败也要切过去，并把原数值带过去，不能让面板卡在旧模式
+                // 换算失败也照常切换，保留原数值。
                 pendingDelta = d1.slice(0);
                 lastStatus = "✔ 已切换到 " + m + "（换算失败，保留原数值）";
                 lastDetail = (r && r.msg) ? r.msg : "与 Illustrator 通信失败";
@@ -1573,8 +1482,7 @@
         });
     }
 
-    // 不能在点击事件里直接销毁/重建窗口（会崩）。借一次 BridgeTalk 往返，把重建挪到回调里执行。
-    // after：重建完成后的收尾（例如按新模式重新落盘）
+    // 延迟重建（点击事件内重建不安全）；after 为重建后的收尾。
     function deferRebuild(after) {
         var body = "1";
         if (!fullReset) {
@@ -2278,6 +2186,8 @@
 
     // 写系统剪贴板：Windows 用 VBS 起 PowerShell 的 Set-Clipboard（无窗口、支持中文），
     // macOS 用 pbcopy。失败返回 false，由调用方降级显示内容。
+    /* ===== 8. 动作 ===== */
+
     function setClipboard(txt) {
         var tmp = Folder.temp.fsName;
         var tf = new File(tmp + "/ColorDelta_clip.txt");
@@ -2376,10 +2286,6 @@
             setError("E12", "系统剪贴板不可用。\n复制内容：" + txt);
         }
     }
-
-    /* =========================================================
-       8. 动作（全部经 BridgeTalk 交给主引擎）
-       ========================================================= */
 
     function doSwap() {
         if ((!state.A || !state.A.ok) && (!state.B || !state.B.ok)) {
@@ -2579,9 +2485,7 @@
         });
     }
 
-    /* =========================================================
-       9. 启动
-       ========================================================= */
+    /* ===== 9. 启动 ===== */
     // 启动时（仍在主引擎里）能读到文档，先定好初始模式，省掉一次“先 RGB 再切 CMYK”的闪动
     function detectStartMode() {
         try { return docIsCMYK() ? "CMYK" : "RGB"; } catch (e) { return "RGB"; }
