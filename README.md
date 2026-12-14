@@ -12,7 +12,7 @@ Color Delta 搬的是`色差`，不是`颜色`。
 
 $$
 ΔC = C_{target}− C_{source}
-\\
+<br>
 C_{new}=C_{old} + ΔC
 $$
 
