@@ -11,7 +11,10 @@ Color Delta 搬的是`色差`，不是`颜色`。
 在 Illustrator 里取两个对象的色差 Δ，再把这个色差 Δ 原样叠加到其它对象上：
 
 ```math
-ΔC = C_{target}− C_{source}, \\
+ΔC = C_{target}− C_{source},
+
+\\
+
 C_{new}=C_{old} + ΔC
 ```
 
