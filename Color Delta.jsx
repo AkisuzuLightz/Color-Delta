@@ -1,5 +1,5 @@
 ﻿/**
- * Color Delta 0.10.0  |  Illustrator 色差取样 / 偏移面板
+ * Color Delta 0.10.1  |  Illustrator 色差取样 / 偏移面板
  *
  * 取两个对象的色差 Δ = 目标 − 源，把 Δ 叠加到其它对象（填充 / 描边）。
  * 单文件 ExtendScript：palette 无文档权限，业务逻辑挂在 $.global.AIColorDelta，经 BridgeTalk 调用。
@@ -14,7 +14,7 @@
 
 (function () {
 
-    var VERSION = "0.10.0";
+    var VERSION = "0.10.1";
     var TITLE = "Color Delta v" + VERSION;
 
     /* ===== 0. 基础工具 ===== */
@@ -1209,9 +1209,9 @@
     var cbFill, cbStroke, ddSpot, teStatus, teStatusRow, cbPath, cbText, cbGroup, cbExpand;
     var btnApply;
     // 按钮按角色分两档：小号 SW_W=45（取样/复制/重置），中号 BTN_W=135（交换/计算/应用）。
-    var CONTENT_W = 332;                 // 面板内容宽
+    var CONTENT_W = 300;                 // 面板内容宽
     var PANEL_MARGIN = 10;               // 各 panel 的内边距（p1/p2/p3）
-    var STATUS_W = CONTENT_W + 2 * PANEL_MARGIN;   // 状态条总宽 = 各面板外沿宽（=352），横向撑满
+    var STATUS_W = CONTENT_W + 2 * PANEL_MARGIN;   // 状态条总宽 = 各面板外沿宽（=320），横向撑满
     var BTN_GAP = 10;                    // 按钮间距
     var BTN_W = 135;                     // 中号按钮宽（交换 / 计算 / 应用）
     var BTN_H = 26;
@@ -1220,9 +1220,9 @@
 
     // 取样区（0.10.0）：源 / 目标两个框并排（同「差值」的模式 / 通道框），宽度按 CONTENT_W 动态平分。
     var SAMPLE_COL_GAP = 8;
-    var SAMPLE_COL_W = (CONTENT_W - SAMPLE_COL_GAP) / 2;   // = 162
+    var SAMPLE_COL_W = (CONTENT_W - SAMPLE_COL_GAP) / 2;   // = 146
     var SAMPLE_MARGIN = 6;        // 取样块外框（panel）内边距
-    var SWATCH_SIDE = Math.round(SAMPLE_COL_W * 0.40);     // 色块边长（随列宽动态，约 65）
+    var SWATCH_SIDE = 45;          // 色块 45×45
     var SWATCH_VIS = SWATCH_SIDE;  // 可见色块边长（= 槽位）
     var SW_W = 45;                // 小号按钮宽（取样 / 复制 / 重置）
 

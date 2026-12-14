@@ -1,6 +1,6 @@
 # ColorDelta · 技术规格与交接文档（SPEC）
 
-> 最后更新：2026-12-13　对应版本：**v0.10.0**　稳定留档：**v0.1.0**  
+> 最后更新：2026-12-13　对应版本：**v0.10.1**　稳定留档：**v0.1.0**  
 > 一句话：Illustrator 里取两个对象的色差 Δ，再把这个 Δ 原样叠加到其它对象上（填充 / 描边）。
 
 
@@ -13,10 +13,10 @@
 
 | 文件 | 版本 | 说明 |
 | --- | --- | --- |
-| `Color Delta.jsx` | **0.10.0** | 当前版本，装到 AI 的就是它 |
-| `README.md` | 0.10.0 | 用户文档：概念、三步上手、区域说明、场景、限制、安装、错误码、FAQ |
-| `CHANGELOG.md` | 0.10.0 | 版本历史：`dev-1.x` 开发版在前，其后 `0.1.0 → 0.10.0` 升序 |
-| `SPEC.md` | 0.10.0 | 本文档（技术规格 / 交接） |
+| `Color Delta.jsx` | **0.10.1** | 当前版本，装到 AI 的就是它 |
+| `README.md` | 0.10.1 | 用户文档：概念、三步上手、区域说明、场景、限制、安装、错误码、FAQ |
+| `CHANGELOG.md` | 0.10.1 | 版本历史：`dev-1.x` 开发版在前，其后 `0.1.0 → 0.10.1` 升序 |
+| `SPEC.md` | 0.10.1 | 本文档（技术规格 / 交接） |
 
 **历史版本（`versions/<版本号>/`）**
 
@@ -285,12 +285,12 @@ TextFrame / TextPath:
                          专色：[跳过 / 转印刷色（仅所选对象）/ 偏移专色本身（全文档）]
                          应用(135,与交换同宽) ……… 重置(45,靠右)
 
-（状态条：一行「ⓘ」图标 + 只读文本，位于窗口最底部、**横向撑满整窗宽**（`STATUS_W = CONTENT_W + 2*PANEL_MARGIN = 352`）；详情在悬停提示里）
+（状态条：一行「ⓘ」图标 + 只读文本，位于窗口最底部、**横向撑满整窗宽**（`STATUS_W = CONTENT_W + 2*PANEL_MARGIN = 320`）；详情在悬停提示里）
 ```
 
-**取样区布局（0.10.0）**：源 / 目标两个**带边框 `panel`**（`makeSampleBlock()`，`SAMPLE_MARGIN=6` 内边距，**panel 标题即「源色彩」/「目标色彩」**）**左右并排**（`rowSample`，`SAMPLE_COL_GAP=8`）；每框宽 `SAMPLE_COL_W = (CONTENT_W − 8) / 2 = 162`（`fixBoxWidth` 锁宽、高度自适应）。每块自上而下：**色块 → HEX 文本 → 「取样」按钮**，`alignChildren=["center","top"]` 居中。色块边长按列宽动态 `SWATCH_SIDE = round(SAMPLE_COL_W × 0.40) ≈ 65`（`SWATCH_VIS = SWATCH_SIDE`）；HEX 文本 `#RRGGBB` 由 `rgb2hex()` 得，`refreshUI()` 时更新（`hexA` / `hexB`）。`alignSampleBoxes()` 在布局后按实测高度对齐两块。其下单独一行居中「⇅ 交换」。**无**「详细颜色信息」文本框、**无**取样「复制」按钮（原 `colorText` / `doCopySample` 已在 0.10.0 删除）。
+**取样区布局（0.10.0）**：源 / 目标两个**带边框 `panel`**（`makeSampleBlock()`，`SAMPLE_MARGIN=6` 内边距，**panel 标题即「源色彩」/「目标色彩」**）**左右并排**（`rowSample`，`SAMPLE_COL_GAP=8`）；每框宽 `SAMPLE_COL_W = (CONTENT_W − 8) / 2 = 146`（`fixBoxWidth` 锁宽、高度自适应）。每块自上而下：**色块 → HEX 文本 → 「取样」按钮**，`alignChildren=["center","top"]` 居中。色块预览 45×45：`SWATCH_SIDE = 45`（`SWATCH_VIS = SWATCH_SIDE`）；HEX 文本 `#RRGGBB` 由 `rgb2hex()` 得，`refreshUI()` 时更新（`hexA` / `hexB`）。`alignSampleBoxes()` 在布局后按实测高度对齐两块。其下单独一行居中「⇅ 交换」。**无**「详细颜色信息」文本框、**无**取样「复制」按钮（原 `colorText` / `doCopySample` 已在 0.10.0 删除）。
 
-**状态条与模式/通道框（0.8.3 / 0.8.5 / 0.8.8）**：状态条左侧标签用 **`ⓘ`**（宽 18；`makeStatusRow`）。「模式」「通道」各是一个**带边框 `panel`**，**左右并排**（`rowTwin` 行容器，等宽各半 `BOX_W=(CONTENT_W−8)/2=162`）。两框用 `fixBoxWidth()` **只锁宽度**（`min=[w,0]`、`max=[w,10000]`）；随后 `alignModeToChannel()` 在**布局完成后测量通道框实际高度**（`chBox.size[1]`），把**模式框主动拉到与通道框等高**（通道因含文本框通常更高）——这样宽度锁死、高度以通道为准，两框**严格等高对齐**且不浪费高度。模式框 4 个单选竖排（行高 20、**CMYK 与 Lab 后各跟一个 `ⓘ`**：CMYK 提示色域比 RGB/Lab 窄、换算压缩超色域色；Lab 提示色域远大于设备、写回有裁剪且换算往返有误差）；通道框 **固定四行**（`buildChannelUI` 用 `ROWS=4`）：CMYK 为 C/M/Y/K，RGB·HSB 为三通道 + 空行占位，Lab 为 L/a/b + ΔE（ΔE 用 `makeInfoText` 不可编辑文本框，与「色彩说明」同款）。
+**状态条与模式/通道框（0.8.3 / 0.8.5 / 0.8.8）**：状态条左侧标签用 **`ⓘ`**（宽 18；`makeStatusRow`）。「模式」「通道」各是一个**带边框 `panel`**，**左右并排**（`rowTwin` 行容器，等宽各半 `BOX_W=(CONTENT_W−8)/2=146`）。两框用 `fixBoxWidth()` **只锁宽度**（`min=[w,0]`、`max=[w,10000]`）；随后 `alignModeToChannel()` 在**布局完成后测量通道框实际高度**（`chBox.size[1]`），把**模式框主动拉到与通道框等高**（通道因含文本框通常更高）——这样宽度锁死、高度以通道为准，两框**严格等高对齐**且不浪费高度。模式框 4 个单选竖排（行高 20、**CMYK 与 Lab 后各跟一个 `ⓘ`**：CMYK 提示色域比 RGB/Lab 窄、换算压缩超色域色；Lab 提示色域远大于设备、写回有裁剪且换算往返有误差）；通道框 **固定四行**（`buildChannelUI` 用 `ROWS=4`）：CMYK 为 C/M/Y/K，RGB·HSB 为三通道 + 空行占位，Lab 为 L/a/b + ΔE（ΔE 用 `makeInfoText` 不可编辑文本框，与「色彩说明」同款）。
 
 默认：模式 = 文档模式（RGB 文档用 RGB，CMYK 文档用 CMYK；LAB 不参与默认探测）；通道全勾；外观（填充+描边）全勾；对象全勾；展开关闭；专色跳过。
 
@@ -407,14 +407,14 @@ TextFrame / TextPath:
 
 **两列式表单（0.5.2 / 0.8.4）**：**应用**面板仍是左侧标签列 `LABEL_W=44`（「外观：」「对象：」「高级：」「专色：」）。**差值**面板的「模式」「通道」自 0.8.4 起改为两个**带边框竖排框**（不再用标签列），见本节前面的说明。
 
-**按钮宽度（0.5.3 / 0.8.1 / 0.8.2）**：`CONTENT_W = 332`（面板内容宽，与 chBox / 状态条一致），`BTN_GAP = 10`，
+**按钮宽度（0.5.3 / 0.8.1 / 0.8.2）**：`CONTENT_W = 300`（面板内容宽，与 chBox / 状态条一致），`BTN_GAP = 10`，
 `BTN_W = 135`（**中号**：交换 / 计算 / 应用），`SW_W = 45`（**小号**：取样 / 复制 / 重置）。
 中号按钮固定 135（0.8.2 起），不再由 `CONTENT_W` 公式推导（原 `BTN_W2` 常量已移除）。
-取样行 = 两块各 `SAMPLE_COL_W(162)` + 间距 `SAMPLE_COL_GAP(8)` = 332；下方「⇅ 交换」单独一行居中。
+取样行 = 两块各 `SAMPLE_COL_W(146)` + 间距 `SAMPLE_COL_GAP(8)` = 300；下方「⇅ 交换」单独一行居中。
 差值行 = 计算(135) + 填充(`FILL_W`) + 复制(45)；应用行 = 应用(135) + 填充 + 重置(45)。
-**复制 / 重置 靠最右**：行内用空 `statictext` 填充 `FILL_W = CONTENT_W − 135 − 45 − 2*BTN_GAP = 132`，把右侧小按钮顶到最右边。
+**复制 / 重置 靠最右**：行内用空 `statictext` 填充 `FILL_W = CONTENT_W − 135 − 45 − 2*BTN_GAP = 100`，把右侧小按钮顶到最右边。
 
-**取样块 HEX 文本（0.10.0）**：色块下一行 `#RRGGBB`（`statictext`，`rgb2hex()` 生成，`refreshUI()` 时更新 `hexA`/`hexB`）。不再显示完整的 HEX/RGB/HSB/CMYK/Lab 数值框，也无取样复制按钮。色块边长 `SWATCH_SIDE` 随列宽动态（见上），`makeSwatch()` 的 `swatchInset` 机制保留（=0）。
+**取样块 HEX 文本（0.10.0）**：色块下一行 `#RRGGBB`（`statictext`，`rgb2hex()` 生成，`refreshUI()` 时更新 `hexA`/`hexB`）。不再显示完整的 HEX/RGB/HSB/CMYK/Lab 数值框，也无取样复制按钮。色块预览 45×45：`SWATCH_SIDE = 45`（见上），`makeSwatch()` 的 `swatchInset` 机制保留（=0）。
 **色板色不显示色名**（0.4.2）：专色只写「（专色）」或「（专色 50%）」，不再带 PANTONE 名。
 
 - 所有按钮高 `BTN_H = 26`。取样/复制/重置 = 小号 `SW_W=45`；交换/计算/应用 = 中号 `BTN_W=135`。
@@ -542,7 +542,7 @@ M.AICD.apply(encodeURIComponent('mode=CMYK\td=0,5,0,0\tfill=1\tstroke=0\tspot=0\
 
 ## 11. 版本历史
 
-已拆分到 **[`CHANGELOG.md`](CHANGELOG.md)**：按时间顺序，开发版 `dev-1.0 ~ dev-1.18` 在前（`dev-` 前缀表内部迭代号），其后对外版本 `0.1.0 → 0.10.0` 升序。各版本的踩坑真因见 §9。
+已拆分到 **[`CHANGELOG.md`](CHANGELOG.md)**：按时间顺序，开发版 `dev-1.0 ~ dev-1.18` 在前（`dev-` 前缀表内部迭代号），其后对外版本 `0.1.0 → 0.10.1` 升序。各版本的踩坑真因见 §9。
 
 ---
 
