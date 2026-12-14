@@ -1,5 +1,5 @@
 ﻿/**
- * Color Delta 0.9.6  |  Illustrator 色差取样 / 偏移面板
+ * Color Delta 0.10.0  |  Illustrator 色差取样 / 偏移面板
  *
  * 取两个对象的色差 Δ = 目标 − 源，把 Δ 叠加到其它对象（填充 / 描边）。
  * 单文件 ExtendScript：palette 无文档权限，业务逻辑挂在 $.global.AIColorDelta，经 BridgeTalk 调用。
@@ -14,7 +14,7 @@
 
 (function () {
 
-    var VERSION = "0.9.6";
+    var VERSION = "0.10.0";
     var TITLE = "Color Delta v" + VERSION;
 
     /* ===== 0. 基础工具 ===== */
@@ -1030,7 +1030,8 @@
     } catch (e) { }
     g.__aiColorDeltaWin = null;
 
-    var win, swA, swB, teA, teB, lbA, lbB;
+    var win, swA, swB, hexA, hexB;
+    var sampleBoxA = null, sampleBoxB = null;
     var rbRGB, rbHSB, rbCMYK, rbLAB;
     var chBox = null, pModeBox = null, curChk = [], curFlds = [], pendingMode = "", builtChMode = "";
     var teDE = null;   // Lab 模式的 ΔE 显示值（无方向、仅显示/复制，无勾选框）
@@ -1207,29 +1208,23 @@
     // 差值不自动计算：只在启动时恢复上次存下的数值（没有就留 0）
     var cbFill, cbStroke, ddSpot, teStatus, teStatusRow, cbPath, cbText, cbGroup, cbExpand;
     var btnApply;
-    // 按钮按角色分两档：小号 SW_W=45（取样/复制/重置），中号 BTN_W=135（交换/计算/应用，0.8.2）。
-    var CONTENT_W = 332;                 // 面板内容宽（chBox 等）
+    // 按钮按角色分两档：小号 SW_W=45（取样/复制/重置），中号 BTN_W=135（交换/计算/应用）。
+    var CONTENT_W = 332;                 // 面板内容宽
     var PANEL_MARGIN = 10;               // 各 panel 的内边距（p1/p2/p3）
     var STATUS_W = CONTENT_W + 2 * PANEL_MARGIN;   // 状态条总宽 = 各面板外沿宽（=352），横向撑满
     var BTN_GAP = 10;                    // 按钮间距
     var BTN_W = 135;                     // 中号按钮宽（交换 / 计算 / 应用）
     var BTN_H = 26;
-    var FILL_W = CONTENT_W - BTN_W - 45 - 2 * BTN_GAP;   // 「计算/应用」行里把右侧按钮推到最右边用的填充宽（135+45+2*10=332 → 132）
-    var LABEL_W = 44;             // 左侧标签列宽（模式 / 通道 / 外观 / 对象 / 高级 / 专色）
+    var FILL_W = CONTENT_W - BTN_W - 45 - 2 * BTN_GAP;   // 「计算/应用」行里把右侧按钮推到最右边用的填充宽
+    var LABEL_W = 44;             // 左侧标签列宽（外观 / 对象 / 高级 / 专色）
 
-    // 取样区尺寸（0.7.0）：色块左、数值框右；块间居中放「交换」。
-    // 数值框用「贴合高度法」：高度恰为 5 行文字，文字即垂直居中；
-    // 色块预览相应缩小，令左侧「色块 + 取样按钮」与右侧数值框等高、整体协调。
-    var COLOR_LINE_H = 15;        // 数值框每行高度
-    var COLOR_LINES = 5;          // HEX / RGB / HSB / CMYK / Lab
-    var COLOR_BOX_H = COLOR_LINE_H * COLOR_LINES;   // = 75（贴合 5 行）
-    var SW_W = 45;                // 色块槽位宽（「取样」按钮同宽，位于色块下方）
-    var SW_H = 45;                // 色块槽位高（方形）
-    var SWATCH_VIS = 30;          // 可见色块边长（在槽位里居中，四周留 (45-30)/2=7.5）
+    // 取样区（0.10.0）：源 / 目标两个框并排（同「差值」的模式 / 通道框），宽度按 CONTENT_W 动态平分。
+    var SAMPLE_COL_GAP = 8;
+    var SAMPLE_COL_W = (CONTENT_W - SAMPLE_COL_GAP) / 2;   // = 162
     var SAMPLE_MARGIN = 6;        // 取样块外框（panel）内边距
-    var COPY_W = SW_W;            // 复制按钮宽 = 取样按钮宽（0.8.1）
-    // 数值框宽：整块（含 panel 边框内边距）铺满 CONTENT_W
-    var INFO_TXT_W = CONTENT_W - 2 * SAMPLE_MARGIN - SW_W - 8 - COPY_W - 4;   // = 218
+    var SWATCH_SIDE = Math.round(SAMPLE_COL_W * 0.40);     // 色块边长（随列宽动态，约 65）
+    var SWATCH_VIS = SWATCH_SIDE;  // 可见色块边长（= 槽位）
+    var SW_W = 45;                // 小号按钮宽（取样 / 复制 / 重置）
 
     /* ===== 7. UI ===== */
 
@@ -1263,43 +1258,11 @@
     function activeChk() { return curChk; }
     function activeFlds() { return curFlds; }
 
-    // 左/右补空格（用于文本框里像制表符那样对齐各通道列）
-    function padLeft(s, n) {
-        s = String(s);
-        while (s.length < n) { s = " " + s; }
-        return s;
-    }
+    // 右补空格（差值复制的列对齐用）
     function padRight(s, n) {
         s = String(s);
         while (s.length < n) { s = s + " "; }
         return s;
-    }
-
-    // 取样块文本框内容：第一行 HEX，其后 RGB / HSB / CMYK / Lab。
-    // 通道按固定列宽右对齐（类似制表符），配合等宽字体可让各模式数值竖向对齐。
-    function colorText(info, label) {
-        if (!info || !info.ok) { return "HEX   —"; }
-        var CW = 5;                 // 每个通道数值列宽
-        var lab = rgb2lab(info.rgb);
-        var L1 = padRight("HEX", 5) + " " + rgb2hex(info.rgb);
-        var L2 = padRight("RGB", 5) + " " +
-                 padLeft(Math.round(info.rgb[0]), CW) + " " +
-                 padLeft(Math.round(info.rgb[1]), CW) + " " +
-                 padLeft(Math.round(info.rgb[2]), CW);
-        var L3 = padRight("HSB", 5) + " " +
-                 padLeft(fm(info.hsb[0], 0), CW) + " " +
-                 padLeft(fm(info.hsb[1], 0), CW) + " " +
-                 padLeft(fm(info.hsb[2], 0), CW);
-        var L4 = padRight("CMYK", 5) + " " +
-                 padLeft(fm(info.cmyk[0], 1), CW) + " " +
-                 padLeft(fm(info.cmyk[1], 1), CW) + " " +
-                 padLeft(fm(info.cmyk[2], 1), CW) + " " +
-                 padLeft(fm(info.cmyk[3], 1), CW);
-        var L5 = padRight("Lab", 5) + " " +
-                 padLeft(fm(lab[0], 1), CW) + " " +
-                 padLeft(fm(lab[1], 1), CW) + " " +
-                 padLeft(fm(lab[2], 1), CW);
-        return L1 + "\n" + L2 + "\n" + L3 + "\n" + L4 + "\n" + L5;
     }
 
     // BridgeTalk 回调里更新界面时，Illustrator 会把重绘推迟到窗口重新激活。
@@ -1545,6 +1508,7 @@
             try { win.layout.layout(true); } catch (e7) { }
             try { win.update(); } catch (e8) { }
             try { alignModeToChannel(); } catch (eAM) { }
+            try { alignSampleBoxes(); } catch (eAS) { }
         }
         // 不变量：单选状态必须与刚建好的通道布局一致，否则会卡在“切换中”
         try { if (builtChMode && mode() !== builtChMode) { syncRadios(builtChMode); } } catch (e10) { }
@@ -1625,7 +1589,6 @@
             var gr = sw.graphics;
             var sz = sw.size;
             if (!sz || sz[0] < 2 || sz[1] < 2) { return; }
-            // 色块预览缩小：在 45×45 的槽位里居中画 30×30（四周留 7.5，类似 HTML margin），中心点不变
             var inset = sw.swatchInset || 0;
             var w = sz[0] - 2 * inset, h = sz[1] - 2 * inset;
             if (w < 2 || h < 2) { return; }
@@ -1642,11 +1605,11 @@
 
     function makeSwatch(parent) {
         var p = parent.add("panel");
-        p.preferredSize = [SW_W, SW_H];
-        p.minimumSize = [SW_W, SW_H];
-        p.maximumSize = [SW_W, SW_H];
+        p.preferredSize = [SWATCH_SIDE, SWATCH_SIDE];
+        p.minimumSize = [SWATCH_SIDE, SWATCH_SIDE];
+        p.maximumSize = [SWATCH_SIDE, SWATCH_SIDE];
         p.swatchRGB = [255, 255, 255];
-        p.swatchInset = (SW_W - SWATCH_VIS) / 2;   // 可见色块缩到 SWATCH_VIS，中心点不动
+        p.swatchInset = (SWATCH_SIDE - SWATCH_VIS) / 2;
         p.onDraw = function () { paintSwatch(this); };
         return p;
     }
@@ -1706,54 +1669,42 @@
         } catch (e) { }
     }
 
-    // 取样区块（源 / 目标各一块）：用带边框的 panel 包裹整块，panel 标题即「源色彩」/「目标色彩」。
-    //   ┌ 源色彩 ─────────────────────────────────
-    //   │ [色块]   数值框(HEX/RGB/HSB/CMYK/Lab) [复制]
-    //   │ [取样]
-    //   └─────────────────────────────────────────
-    // 两块上下堆叠，块与块之间居中放一颗「交换」。
-    // 数值框「贴合高度」：高恰为 5 行，文字在框内即垂直居中；左列「色块+取样按钮」与框等高。
-    function makeSampleBlock(parent, btnLabel, btnTip, labelText, onSample, onCopy) {
-        var wrap = parent.add("panel", undefined, labelText);   // 带线框的块，标题=源/目标色彩
+    // 源 / 目标两个取样框按实测高度取大者对齐（动态等高）。
+    function alignSampleBoxes() {
+        if (!sampleBoxA || !sampleBoxB) { return; }
+        try {
+            var ha = 0, hb = 0;
+            try { ha = sampleBoxA.size[1]; } catch (e0) { }
+            try { hb = sampleBoxB.size[1]; } catch (e1) { }
+            var h = Math.max(ha, hb);
+            if (!h) { return; }
+            try { sampleBoxA.minimumSize = [SAMPLE_COL_W, h]; sampleBoxA.maximumSize = [SAMPLE_COL_W, h]; } catch (e2) { }
+            try { sampleBoxB.minimumSize = [SAMPLE_COL_W, h]; sampleBoxB.maximumSize = [SAMPLE_COL_W, h]; } catch (e3) { }
+            try { win.layout.layout(true); } catch (e4) { }
+        } catch (e) { }
+    }
+
+    // 取样块（源 / 目标各一块）：带边框 panel，内容自上而下「色块 → HEX → 取样按钮」，居中。
+    // 两块并排（同「差值」面板的模式 / 通道框），宽度取 SAMPLE_COL_W（按 CONTENT_W 平分）。
+    function makeSampleBlock(parent, btnLabel, btnTip, labelText, onSample) {
+        var wrap = parent.add("panel", undefined, labelText);
         wrap.orientation = "column";
-        wrap.alignChildren = ["left", "top"];
+        wrap.alignChildren = ["center", "top"];
         wrap.margins = SAMPLE_MARGIN;
         wrap.spacing = 4;
+        fixBoxWidth(wrap, SAMPLE_COL_W);
 
-        var body = wrap.add("group");
-        body.orientation = "row";
-        body.alignChildren = ["left", "center"];   // 两列等高、整体垂直居中对齐
-        body.spacing = 8;
+        var sw = makeSwatch(wrap);
 
-        // 左侧竖列：色块在上，「取样」按钮在下（与色块左对齐、同宽）
-        var col = body.add("group");
-        col.orientation = "column";
-        col.alignChildren = ["left", "top"];
-        col.spacing = 4;
+        var hex = wrap.add("statictext", undefined, "#FFFFFF");
+        try { hex.justify = "center"; } catch (eJ) { }
 
-        var sw = makeSwatch(col);
-        var btn = col.add("button", undefined, btnLabel);
+        var btn = wrap.add("button", undefined, btnLabel);
         btn.preferredSize = [SW_W, BTN_H];
         btn.helpTip = btnTip;
         btn.onClick = guard(onSample);
 
-        // 右侧：数值框 + 复制按钮（复制按钮在文本框右侧、垂直居中对齐）
-        var row = body.add("group");
-        row.orientation = "row";
-        row.alignChildren = ["left", "center"];   // 复制按钮相对文本框垂直居中
-        row.spacing = 4;
-
-        // 数值框高 = 5 行（贴合），文字在框内垂直居中；右侧留出复制按钮
-        var te = makeInfoText(row, INFO_TXT_W, COLOR_BOX_H);
-        // 等宽字体：让补空格后的各通道列能真正竖向对齐（类似制表符）；失败也不影响功能
-        try { te.graphics.font = ScriptUI.newFont("Courier New", "REGULAR", 12); } catch (eFN) { }
-        var cbtn = row.add("button", undefined, "复制");
-        cbtn.preferredSize = [COPY_W, BTN_H];
-        cbtn.helpTip = "复制该取样框的全部内容";
-        cbtn.onClick = guard(onCopy);
-
-        // 标题来自 panel 自身，返回值里保留 label 字段以兼容旧引用（指向 panel，无 .text 写入）
-        return { wrap: wrap, swatch: sw, text: te, label: wrap, button: btn, copyBtn: cbtn };
+        return { wrap: wrap, swatch: sw, hex: hex, button: btn };
     }
 
 
@@ -1835,36 +1786,39 @@
     // 面板内容（可反复重建：不销毁窗口，只清空子控件）
     function buildContent() {
 
-        /* ---- 取样面板：源块（上）/ 交换（中）/ 目标块（下） ---- */
+        /* ---- 取样面板：源 / 目标 两个框并排 + 居中的「交换」 ---- */
         var p1 = win.add("panel", undefined, "取样");
         p1.orientation = "column";
         p1.alignChildren = ["left", "top"];
         p1.margins = 10;
         p1.spacing = 6;
 
-        // 源：标题「源色彩」+ 色块 + 取样按钮 + 数值框 + 复制按钮，整块包在一起
-        var blockA = makeSampleBlock(p1, "取样",
+        // 源 / 目标：两个框并排（同「差值」的模式 / 通道框）
+        var rowSample = p1.add("group");
+        rowSample.alignment = ["fill", "top"];
+        rowSample.orientation = "row";
+        rowSample.alignChildren = ["left", "top"];
+        rowSample.spacing = SAMPLE_COL_GAP;
+
+        var blockA = makeSampleBlock(rowSample, "取样",
             "把当前选中对象的颜色记为源色彩（基准色）",
             "源色彩",
-            function () { doSample("A"); },
-            function () { doCopySample("A"); });
-        swA = blockA.swatch; teA = blockA.text; lbA = blockA.label;
+            function () { doSample("A"); });
+        swA = blockA.swatch; hexA = blockA.hex; sampleBoxA = blockA.wrap;
 
-        // 交换：单独一行、水平居中（两颗取样按钮已移到各自色块下方）
+        var blockB = makeSampleBlock(rowSample, "取样",
+            "把当前选中对象的颜色记为目标色彩",
+            "目标色彩",
+            function () { doSample("B"); });
+        swB = blockB.swatch; hexB = blockB.hex; sampleBoxB = blockB.wrap;
+
+        // 交换：单独一行、水平居中
         var rowSwap = p1.add("group");
         rowSwap.alignment = ["center", "top"];
         var btnSwap = rowSwap.add("button", undefined, "⇅ 交换");
         btnSwap.preferredSize = [BTN_W, BTN_H];
         btnSwap.helpTip = "源色彩与目标色彩对调；差值不变，需要反方向请再点「计算」";
         btnSwap.onClick = guard(function () { doSwap(); });
-
-        // 目标：结构同源
-        var blockB = makeSampleBlock(p1, "取样",
-            "把当前选中对象的颜色记为目标色彩",
-            "目标色彩",
-            function () { doSample("B"); },
-            function () { doCopySample("B"); });
-        swB = blockB.swatch; teB = blockB.text; lbB = blockB.label;
 
         var p2 = win.add("panel", undefined, "差值");
         p2.orientation = "column";
@@ -2119,8 +2073,8 @@
         paintSwatch(swA);
         paintSwatch(swB);
 
-        teA.text = colorText(state.A, "源色彩");
-        teB.text = colorText(state.B, "目标色彩");
+        try { hexA.text = rgb2hex(rgbA); } catch (eH1) { }
+        try { hexB.text = rgb2hex(rgbB); } catch (eH2) { }
         updateDeltaE();
         try { win.layout.layout(true); } catch (e7) { }
         try { win.update(); } catch (e8) { }
@@ -2129,6 +2083,7 @@
         paintSwatch(swB);
         // 布局完成后：让模式框主动对齐到通道框高度（通道通常更高）
         alignModeToChannel();
+        alignSampleBoxes();
     }
 
     // 把数值写进当前模式的输入框（计算 / 模式换算 / 启动恢复都走这里）
@@ -2261,27 +2216,6 @@
         var txt = lines.join("\n");
         if (setClipboard(txt)) {
             setStatus("✔ 已复制全部模式差值", txt);
-        } else {
-            setError("E12", "系统剪贴板不可用。\n复制内容：" + txt);
-        }
-    }
-
-    // 复制某侧（"A" / "B"）取样文本框的全部内容到剪贴板
-    function doCopySample(which) {
-        var info = (which === "A") ? state.A : state.B;
-        if (!info || !info.ok) {
-            setError("E03", "还没取到可用的颜色，无法复制。");
-            return;
-        }
-        var te = (which === "A") ? teA : teB;
-        var txt = "";
-        try { txt = te.text; } catch (e) { txt = ""; }
-        if (!txt) {
-            setError("E03", "取样框内容为空，无法复制。");
-            return;
-        }
-        if (setClipboard(txt)) {
-            setStatus("✔ 已复制取样内容", txt);
         } else {
             setError("E12", "系统剪贴板不可用。\n复制内容：" + txt);
         }
