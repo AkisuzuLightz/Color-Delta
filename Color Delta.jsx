@@ -1759,7 +1759,7 @@
                 var deLbl = row.add("statictext", undefined, "ΔE");
                 deLbl.preferredSize = [54, 20];
                 deLbl.helpTip = "ΔE 是色差总量（无方向），不参与偏移；仅供参考，复制时会一并输出。";
-                var tde = makeInfoText(row, 64, 20);   // 不可编辑文本框（同「色彩说明」）
+                var tde = makeInfoText(row, 64, 20);   // 不可编辑文本框
                 tde.text = "0.00";
                 teDE = tde;
                 updateDeltaE();
