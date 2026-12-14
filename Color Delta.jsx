@@ -1,5 +1,5 @@
 ﻿/**
- * Color Delta 0.10.1  |  Illustrator 色差取样 / 偏移面板
+ * Color Delta 0.10.2  |  Illustrator 色差取样 / 偏移面板
  *
  * 取两个对象的色差 Δ = 目标 − 源，把 Δ 叠加到其它对象（填充 / 描边）。
  * 单文件 ExtendScript：palette 无文档权限，业务逻辑挂在 $.global.AIColorDelta，经 BridgeTalk 调用。
@@ -14,7 +14,7 @@
 
 (function () {
 
-    var VERSION = "0.10.1";
+    var VERSION = "0.10.2";
     var TITLE = "Color Delta v" + VERSION;
 
     /* ===== 0. 基础工具 ===== */
@@ -1208,19 +1208,19 @@
     // 差值不自动计算：只在启动时恢复上次存下的数值（没有就留 0）
     var cbFill, cbStroke, ddSpot, teStatus, teStatusRow, cbPath, cbText, cbGroup, cbExpand;
     var btnApply;
-    // 按钮按角色分两档：小号 SW_W=45（取样/复制/重置），中号 BTN_W=135（交换/计算/应用）。
-    var CONTENT_W = 300;                 // 面板内容宽
+    // 按钮按角色分两档：小号 SW_W=45（取样/复制/重置），中号 BTN_W=110（交换/计算/应用）。
+    var CONTENT_W = 240;                 // 面板内容宽
     var PANEL_MARGIN = 10;               // 各 panel 的内边距（p1/p2/p3）
-    var STATUS_W = CONTENT_W + 2 * PANEL_MARGIN;   // 状态条总宽 = 各面板外沿宽（=320），横向撑满
+    var STATUS_W = CONTENT_W + 2 * PANEL_MARGIN;   // 状态条总宽 = 各面板外沿宽（=260），横向撑满
     var BTN_GAP = 10;                    // 按钮间距
-    var BTN_W = 135;                     // 中号按钮宽（交换 / 计算 / 应用）
+    var BTN_W = 110;                     // 中号按钮宽（交换 / 计算 / 应用）
     var BTN_H = 26;
     var FILL_W = CONTENT_W - BTN_W - 45 - 2 * BTN_GAP;   // 「计算/应用」行里把右侧按钮推到最右边用的填充宽
     var LABEL_W = 44;             // 左侧标签列宽（外观 / 对象 / 高级 / 专色）
 
     // 取样区（0.10.0）：源 / 目标两个框并排（同「差值」的模式 / 通道框），宽度按 CONTENT_W 动态平分。
     var SAMPLE_COL_GAP = 8;
-    var SAMPLE_COL_W = (CONTENT_W - SAMPLE_COL_GAP) / 2;   // = 146
+    var SAMPLE_COL_W = (CONTENT_W - SAMPLE_COL_GAP) / 2;   // = 116
     var SAMPLE_MARGIN = 6;        // 取样块外框（panel）内边距
     var SWATCH_SIDE = 45;          // 色块 45×45
     var SWATCH_VIS = SWATCH_SIDE;  // 可见色块边长（= 槽位）
@@ -1725,6 +1725,8 @@
         var labels = fieldLabels();
         var n = isCMYK ? 4 : 3;
         var ROWS = 4;   // 固定四行，切模式高度不跳
+        var BW = (CONTENT_W - 8) / 2;
+        var CHK_W = 40, FLD_W = BW - 2 * 6 - CHK_W - 6;   // 随 CONTENT_W 派生
 
         for (var i = 0; i < ROWS; i++) {
             var row = chBox.add("group");
@@ -1735,11 +1737,11 @@
             if (i < n) {
                 var cb = row.add("checkbox", undefined, labels[i]);
                 cb.value = mask[i];
-                cb.preferredSize = [54, 20];
+                cb.preferredSize = [CHK_W, 20];
                 cb.helpTip = "取消勾选则不偏移这个通道";
 
                 var tf = row.add("edittext", undefined, "0");
-                tf.preferredSize = [64, 20];
+                tf.preferredSize = [FLD_W, 20];
                 tf.justify = "center";
                 tf.enabled = cb.value;
                 tf.onChange = fieldEdited;   // 手输：缓存失效 + 记住数值
@@ -1757,9 +1759,9 @@
             } else if (isLAB && i === 3) {
                 // Lab 第四行：ΔE（标量，无方向）。不再有勾选框——它不参与偏移，复制时自动一并输出。
                 var deLbl = row.add("statictext", undefined, "ΔE");
-                deLbl.preferredSize = [54, 20];
+                deLbl.preferredSize = [CHK_W, 20];
                 deLbl.helpTip = "ΔE 是色差总量（无方向），不参与偏移；仅供参考，复制时会一并输出。";
-                var tde = makeInfoText(row, 64, 20);   // 不可编辑文本框
+                var tde = makeInfoText(row, FLD_W, 20);   // 不可编辑文本框
                 tde.text = "0.00";
                 teDE = tde;
                 updateDeltaE();
@@ -1939,11 +1941,11 @@
         lblSpot.preferredSize = [LABEL_W, 20];
         ddSpot = rowSpot.add("dropdownlist", undefined, [
             "跳过（保留专色）",
-            "转印刷色后偏移（仅所选对象）",
-            "偏移专色本身（影响全文档）"
+            "转印刷色后偏移（仅所选）",
+            "偏移专色本身（全文档）"
         ]);
         ddSpot.selection = prefs.spot;
-        ddSpot.preferredSize = [214, 24];
+        ddSpot.preferredSize = [CONTENT_W - LABEL_W - 10, 24];
         ddSpot.helpTip = "第三项会改专色色板，文档里所有用到它的对象一起变";
 
         var rowAct = p3.add("group");
