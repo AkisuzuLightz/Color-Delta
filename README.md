@@ -1,3 +1,5 @@
+![Color Delta](docs/main.png)
+
 # Color Delta
 
 属于专业设计师的精准调色家
@@ -70,6 +72,7 @@ $$
 - **计算**：按当前源色彩与目标色彩算出差值并填入。取样不会自动计算。
 - **输入框**：可直接手改后再 `应用`；切换模式时按框内数值换算。
 - **复制**：点击差值区的 `复制`，一次性复制当前差值在 `RGB`、`HSB`、`CMYK`、`Lab` 各模式下的数值（含 `Lab` 的 `ΔE`）到剪贴板，与勾选无关。譬如：
+
   ```
     ΔRGB   0, -24, 0
     ΔHSB   -5.65, 0, 0
@@ -77,6 +80,7 @@ $$
     ΔLab   -5.79, 12.43, -3.97
     ΔE     14.28
   ```
+
   其中，当前模式引用输入框的原始数值，其它模式由它换算得出。
 
 ### 应用
@@ -167,7 +171,7 @@ $$
 ### 安装
 
 - **长期使用**：将 `Color Delta.jsx` 复制到您的 Adobe Illustrator 脚本目录，
-  - Windows：`<您的安装目录>\Adobe Illustrator 2026\Presets\zh_CN\脚本\`　
+  - Windows：`<您的安装目录>\Adobe Illustrator 2026\Presets\zh_CN\脚本\`
   - macOS：`/Applications/Adobe Illustrator 2026/Presets.localized/zh_CN/脚本/`
 
   并重启应用程序，依次点击`文件 > 脚本 > Color Delta`。
